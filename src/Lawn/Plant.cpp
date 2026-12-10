@@ -5583,7 +5583,7 @@ std::string Plant::GetToolTip(SeedType theSeedType)
 	if (const char* aPrimalTip = Primal_ToolTip(theSeedType))
 		return aPrimalTip;   // PvZ 1.5
 	if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
-		return "Peas that sometimes knock zombies back on top,\nsnow peas in the middle and fire peas on the bottom";
+		return "Knockback peas on top, snow peas in the\nmiddle and fire peas on the bottom";
 	if (theSeedType == SeedType::SEED_MEGA_DOOM)
 		return "Grows, then blows up and leaves lava.\nShrinks back and does it again";
 	if (Family_IsMint(theSeedType))

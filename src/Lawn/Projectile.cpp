@@ -71,6 +71,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mDamageMult = 1;
 	mLettuce = false;
 	mKnockback = false;
+	mShortKnockback = false;
 	mImpShot = false;
 	mShooterCol = -1;
 	mProjectileType = theProjectileType;
@@ -910,7 +911,8 @@ void Projectile::DoImpact(Zombie* theZombie)
 		{
 			// PvZ 1.5 Skyshooter: a lucky pea knocks the zombie back
 			bool aBackward = mMotionType == ProjectileMotion::MOTION_BACKWARDS || mCheatReversed;
-			theZombie->mPosX += aBackward ? -30.0f : 30.0f;
+			float aPush = mShortKnockback ? 10.0f : 30.0f;
+			theZombie->mPosX += aBackward ? -aPush : aPush;
 		}
 	}
 

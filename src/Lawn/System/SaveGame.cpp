@@ -971,6 +971,7 @@ static void SyncProjectileTailPortable(PortableSaveContext& theContext, Projecti
 	// PvZ 1.5: mod projectile flags (appended)
 	theContext.SyncBool(theProjectile.mLettuce);
 	theContext.SyncBool(theProjectile.mKnockback);
+	theContext.SyncBool(theProjectile.mShortKnockback);
 	theContext.SyncBool(theProjectile.mImpShot);
 }
 

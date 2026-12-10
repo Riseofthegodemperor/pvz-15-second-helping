@@ -76,6 +76,7 @@ public:
 	int32_t                 mDamageMult;
 	bool                    mLettuce;           // PvZ 1.5: Iceberg Lettuce (chills, +20 damage, blue)
 	bool                    mKnockback;         // PvZ 1.5: Skyshooter pea that pushes the zombie back
+	bool                    mShortKnockback;    // PvZ 1.5: only a small push (Primal Peashooter, Mega Threepeater)
 	bool                    mImpShot;           // PvZ 1.5: an Imp Attacker's blaster shot (keeps its look when bounced back)
 	int                     GetDamage();
 	int32_t                 mShooterCol;        // column of the plant that fired it (Friendly Fire), -1 if unknown        // Plant Food: blue Torchwood (x3), electric Cactus (x2)

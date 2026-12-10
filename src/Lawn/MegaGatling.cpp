@@ -369,7 +369,10 @@ void MegaThreepeater_OnFire(Plant* thePlant, Projectile* theProjectile, int theR
     if (!MegaThreepeater_Is(thePlant) || theProjectile == nullptr)
         return;
     if (theRow < thePlant->mRow)
-        theProjectile->mKnockback = Sexy::Rand(100) < 20;   // PvZ 1.5 v1.95: 1 shot in 5 (every shot was too strong)
+    {
+        theProjectile->mKnockback = true;
+        theProjectile->mShortKnockback = true;   // PvZ 1.5 v1.96: every pea, but only a small push
+    }
     else if (theRow > thePlant->mRow && theProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA)
         theProjectile->ConvertToFireball(thePlant->mPlantCol);
     else if (theRow == thePlant->mRow && theProjectile->mProjectileType == ProjectileType::PROJECTILE_SNOWPEA)
