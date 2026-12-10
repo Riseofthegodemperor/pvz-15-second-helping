@@ -2756,6 +2756,8 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 		return PlantingReason::PLANTING_NOT_HERE;
 	}
 
+	if (DinoMarsh_Footprint(theGridX, theGridY))
+		return PlantingReason::PLANTING_NOT_HERE;   // PvZ 1.5: the Brontosaurus's footprint
 	PlantingReason aReason = mChallenge->CanPlantAt(theGridX, theGridY, theSeedType);
 	if (aReason != PlantingReason::PLANTING_OK || Challenge::IsZombieSeedType(theSeedType))
 	{

@@ -904,7 +904,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 	{
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);
 		theZombie->TakeDamage(GetDamage(), aDamageFlags);
-		if (mKnockback && !theZombie->IsDeadOrDying() && theZombie->mZombieType != ZombieType::ZOMBIE_BOSS && !theZombie->mSkyDragon &&
+		if (mKnockback && !theZombie->IsDeadOrDying() && theZombie->mZombieType != ZombieType::ZOMBIE_BOSS && !theZombie->mSkyDragon && !theZombie->mJurassicBully &&
 			theZombie->mZombieType != ZombieType::ZOMBIE_GARGANTUAR && theZombie->mZombieType != ZombieType::ZOMBIE_REDEYE_GARGANTUAR &&
 			theZombie->mZombieHeight == ZombieHeight::HEIGHT_ZOMBIE_NORMAL)
 		{

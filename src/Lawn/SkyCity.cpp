@@ -7,6 +7,7 @@
 #include "Zombie.h"
 #include "Projectile.h"
 #include "ModArt.h"
+#include "DinoMarsh.h"   // PvZ 1.5: the Jurassic Marsh 5 Zombot
 #include "../Resources.h"
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpCommon.h"
@@ -423,6 +424,20 @@ static const float DRAGON_SWOOP_DX = 40.0f;
 static const float DRAGON_CENTER_Y = 154.0f;      // middle of the picture, from its top
 static const int DRAGON_DYING_TIME = 150;
 
+// ---- PvZ 1.5 Jurassic Marsh 5 boss: the Zombot Dinotronic Mechasaur (Danny's picture) ----------
+// The same fight as the dragon (hit from every lane, its own health), but it stands on the right
+// of the marsh instead of flying. Its attack: it calls a Brontosaurus, whose giant foot stomps a
+// 3x3 area, killing every plant and zombie there and leaving a footprint you can't plant on for
+// about 7 seconds (DinoMarsh_AddFootprint). Now and then it also calls in zombies (Bullies too)
+// or a herd of dinosaurs.
+static bool IsMech() { return Cheats_JurassicLevel() == 5; }
+static const float MECH_X = 590.0f, MECH_Y = 175.0f;   // top-left of the picture (288 x 288)
+static const int MECH_STOMP_WARN = 170;                // the shadow grows...
+static const int MECH_STOMP_FALL = 40;                 // ...then the foot comes down
+static const int MECH_STOMP_TIMER = 1300, MECH_STOMP_TIMER_ANGRY = 950;
+static float HomeX() { return IsMech() ? MECH_X : DRAGON_X; }
+static float HomeY() { return IsMech() ? MECH_Y : DRAGON_Y; }
+
 void SkyCity_MakeDragon(Zombie* theZombie)
 {
     theZombie->mSkyDragon = true;
@@ -442,6 +457,13 @@ void SkyCity_MakeDragon(Zombie* theZombie)
     theZombie->mY = static_cast<int>(theZombie->mPosY);
     // hit box: the whole height of the lawn, so every lane's shots reach it
     theZombie->mZombieRect = Rect(25, 80 - static_cast<int>(DRAGON_Y), 395, 500);
+    if (IsMech())
+    {
+        theZombie->mScaleZombie = 1.0f;
+        theZombie->mPosY = MECH_Y;
+        theZombie->mY = static_cast<int>(MECH_Y);
+        theZombie->mZombieRect = Rect(10, 80 - static_cast<int>(MECH_Y), 270, 500);
+    }
     theZombie->mZombieAttackRect = Rect(0, 0, 0, 0);
     theZombie->mDragonFireTimer = 900;
     theZombie->mDragonBoltCount = 0;
@@ -561,6 +583,12 @@ static void DragonDropZombie(Zombie* theDragon)
     Zombie* aZombie = aBoard->AddZombie(kTypes[Sexy::Rand(kNumTypes)], 0);
     if (aZombie == nullptr)
         return;
+    if (IsMech())
+    {
+        theDragon->mDragonDiveRow = Sexy::Rand(5);   // the Zombot calls them into any lane
+        if (aZombie->mZombieType == ZombieType::ZOMBIE_NORMAL && !aZombie->mJurassicBully && Sexy::Rand(2) == 0)
+            DinoMarsh_MakeBully(aZombie);
+    }
     int aRow = theDragon->mDragonDiveRow, aCol = 6 + Sexy::Rand(3);
     aZombie->SetRow(aRow);
     aZombie->mPosX = static_cast<float>(aBoard->GridToPixelX(aCol, aRow)) - 10.0f;
@@ -574,12 +602,72 @@ static void DragonDropZombie(Zombie* theDragon)
 static float DragonSwoopAmount(Zombie* theDragon)
 {
     int t = theDragon->mDragonFireRow;
-    if (t <= 0)
+    if (t <= 0 || IsMech())   // the Zombot doesn't fly
         return 0.0f;
     float aIn = std::min(1.0f, t / 70.0f);
     float aOut = std::min(1.0f, (DRAGON_SWOOP_TIME - t) / 70.0f);
     float f = std::min(aIn, aOut);
     return f * f * (3.0f - 2.0f * f);
+}
+
+// the Zombot picks the 3x3 square with the most plants in it (now and then just anywhere)
+static void MechPickStomp(Zombie* theMech)
+{
+    Board* aBoard = theMech->mBoard;
+    int aBestCol = 1 + Sexy::Rand(7), aBestRow = 1 + Sexy::Rand(3), aBestCount = -1;
+    if (Sexy::Rand(5) != 0)
+    {
+        for (int c = 1; c <= 7; c++)
+        {
+            for (int r = 1; r <= 3; r++)
+            {
+                int aCount = 0;
+                for (Plant* aPlant : aBoard->mPlants)
+                {
+                    if (!aPlant->mDead && std::abs(aPlant->mPlantCol - c) <= 1 && std::abs(aPlant->mRow - r) <= 1)
+                        aCount++;
+                }
+                aCount = aCount * 4 + Sexy::Rand(4);   // ties broken at random
+                if (aCount > aBestCount)
+                {
+                    aBestCount = aCount;
+                    aBestCol = c;
+                    aBestRow = r;
+                }
+            }
+        }
+    }
+    theMech->mDragonBoltCount = 1;
+    theMech->mDragonBoltCol[0] = aBestCol;
+    theMech->mDragonBoltRow[0] = aBestRow;
+}
+
+// the Brontosaurus's foot lands: every plant and zombie in the 3x3 is squashed (not the Zombot)
+static void MechStomp(Zombie* theMech)
+{
+    Board* aBoard = theMech->mBoard;
+    if (theMech->mDragonBoltCount < 1)
+        return;
+    int aCol = theMech->mDragonBoltCol[0], aRow = theMech->mDragonBoltRow[0];
+    theMech->mApp->PlayFoley(FoleyType::FOLEY_THUMP);
+    theMech->mApp->PlayFoley(FoleyType::FOLEY_EXPLOSION);
+    aBoard->ShakeBoard(6, 6);
+    for (Plant* aPlant : aBoard->mPlants)
+    {
+        if (!aPlant->mDead && std::abs(aPlant->mPlantCol - aCol) <= 1 && std::abs(aPlant->mRow - aRow) <= 1)
+            aPlant->Die();
+    }
+    float aLeft = static_cast<float>(aBoard->GridToPixelX(aCol - 1, aRow));
+    float aRight = static_cast<float>(aBoard->GridToPixelX(aCol + 1, aRow)) + 80.0f;
+    for (Zombie* aZombie : aBoard->mZombies)
+    {
+        if (aZombie->mDead || aZombie->IsDeadOrDying() || aZombie->mSkyDragon || aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+            continue;
+        float aMid = aZombie->mPosX + 60.0f;
+        if (std::abs(aZombie->mRow - aRow) <= 1 && aMid >= aLeft && aMid <= aRight)
+            aZombie->DieWithLoot();
+    }
+    DinoMarsh_AddFootprint(aBoard, aCol, aRow);
 }
 
 static void UpdateDragon(Zombie* theDragon)
@@ -608,9 +696,14 @@ static void UpdateDragon(Zombie* theDragon)
     // fly in (mSkyShots marks that it has arrived)
     if (theDragon->mSkyShots == 0)
     {
-        theDragon->mPosX = std::max(DRAGON_X, theDragon->mPosX - 1.5f);
+        theDragon->mPosX = std::max(HomeX(), theDragon->mPosX - (IsMech() ? 0.8f : 1.5f));
         theDragon->mX = static_cast<int>(theDragon->mPosX);
-        if (theDragon->mPosX <= DRAGON_X)
+        if (IsMech() && aBoard->mMainCounter % 60 == 0)
+        {
+            theDragon->mApp->PlayFoley(FoleyType::FOLEY_THUMP);   // stomping in
+            aBoard->ShakeBoard(2, -2);
+        }
+        if (theDragon->mPosX <= HomeX())
             theDragon->mSkyShots = 1;
         return;
     }
@@ -618,8 +711,8 @@ static void UpdateDragon(Zombie* theDragon)
     float aSwoop = DragonSwoopAmount(theDragon);
     // it lines its middle up with the lane it's dropping zombies into
     float aDiveY = static_cast<float>(aBoard->GridToPixelY(7, theDragon->mDragonDiveRow)) + 50.0f - DRAGON_CENTER_Y;
-    theDragon->mPosX = DRAGON_X + DRAGON_SWOOP_DX * aSwoop;
-    theDragon->mPosY = DRAGON_Y + (aDiveY - DRAGON_Y) * aSwoop;
+    theDragon->mPosX = HomeX() + DRAGON_SWOOP_DX * aSwoop;
+    theDragon->mPosY = HomeY() + (aDiveY - HomeY()) * aSwoop;
     theDragon->mX = static_cast<int>(theDragon->mPosX);
     theDragon->mY = static_cast<int>(theDragon->mPosY);
     theDragon->mZombieRect.mY = 80 - theDragon->mY;   // hit box: every lane, even mid-dive
@@ -653,7 +746,11 @@ static void UpdateDragon(Zombie* theDragon)
         {
             int aDropAt = 90 + 30 * i;
             if (aBefore < aDropAt && theDragon->mDragonFireRow >= aDropAt)
+            {
+                if (IsMech() && i == 0 && Sexy::Rand(3) == 0)
+                    DinoMarsh_CallHerd(aBoard);   // the Zombot sometimes calls a herd as well
                 DragonDropZombie(theDragon);
+            }
         }
         if (theDragon->mDragonFireRow >= DRAGON_SWOOP_TIME)
         {
@@ -669,23 +766,37 @@ static void UpdateDragon(Zombie* theDragon)
         theDragon->mDragonFirePhase -= aStep;
         if (theDragon->mDragonFirePhase <= 0)
         {
-            theDragon->mDragonFirePhase = -DRAGON_BOLT_TIME;
-            DragonStrike(theDragon);
+            theDragon->mDragonFirePhase = -(IsMech() ? MECH_STOMP_FALL : DRAGON_BOLT_TIME);
+            if (!IsMech())
+                DragonStrike(theDragon);   // (the Zombot's stomp lands near the end of the fall)
         }
     }
     else if (theDragon->mDragonFirePhase < 0)
     {
+        int aBeforeFall = theDragon->mDragonFirePhase;
         theDragon->mDragonFirePhase += aStep;
+        if (IsMech() && aBeforeFall < -MECH_STOMP_FALL / 4 && theDragon->mDragonFirePhase >= -MECH_STOMP_FALL / 4)
+            MechStomp(theDragon);   // the foot hits the ground
         if (theDragon->mDragonFirePhase >= 0)
         {
             theDragon->mDragonFirePhase = 0;
-            theDragon->mDragonFireTimer = aAngry ? DRAGON_BOLT_TIMER_ANGRY : DRAGON_BOLT_TIMER;
+            theDragon->mDragonFireTimer = IsMech() ? (aAngry ? MECH_STOMP_TIMER_ANGRY : MECH_STOMP_TIMER) :
+                (aAngry ? DRAGON_BOLT_TIMER_ANGRY : DRAGON_BOLT_TIMER);
         }
     }
     else if ((theDragon->mDragonFireTimer -= aStep) <= 0)
     {
-        DragonPickBolts(theDragon, aAngry ? DRAGON_BOLTS_ANGRY : DRAGON_BOLTS);
-        theDragon->mDragonFirePhase = DRAGON_WARN_TIME;
+        if (IsMech())
+        {
+            MechPickStomp(theDragon);
+            theDragon->mDragonFirePhase = MECH_STOMP_WARN;
+            theDragon->mApp->PlaySample(SOUND_LOWGROAN);   // the Brontosaurus is coming
+        }
+        else
+        {
+            DragonPickBolts(theDragon, aAngry ? DRAGON_BOLTS_ANGRY : DRAGON_BOLTS);
+            theDragon->mDragonFirePhase = DRAGON_WARN_TIME;
+        }
         theDragon->mApp->PlayFoley(FoleyType::FOLEY_BOSS_BOULDER_ATTACK);
     }
 
@@ -706,6 +817,7 @@ void SkyCity_DragonTakeDamage(Zombie* theZombie, int theDamage)
     theZombie->mJustGotShotCounter = 20;
     if (theZombie->mDragonHP > 0)
         return;
+    theZombie->mDragonBoltCount = 0;   // (a Brontosaurus foot on its way stops too)
     // defeated! everything else falls with it, and no more zombies come
     theZombie->mDragonHP = 0;
     theZombie->mDragonDying = 1;
@@ -725,11 +837,11 @@ void SkyCity_DragonTakeDamage(Zombie* theZombie, int theDamage)
 
 void SkyCity_DrawDragon(Zombie* theZombie, Graphics* g)
 {
-    Image* aImage = ModArt_Get("sky_dragon");
+    Image* aImage = ModArt_Get(IsMech() ? "jurassic_zombot" : "sky_dragon");
     if (aImage == nullptr)
         return;
     int aCounter = theZombie->mBoard ? theZombie->mBoard->mMainCounter : theZombie->mApp->mAppCounter;
-    float aBob = sinf(aCounter * 0.03f) * 6.0f;
+    float aBob = sinf(aCounter * 0.03f) * (IsMech() ? 2.0f : 6.0f);
     float aDrop = theZombie->mDragonDying * theZombie->mDragonDying * 0.02f;   // speeds up as it falls
     float x = 0.0f, y = aBob + aDrop;
     Graphics aG(*g);
@@ -763,11 +875,77 @@ static Zombie* FindDragon(Board* theBoard)
     return nullptr;
 }
 
+static void DrawBossBar(Graphics* g, Zombie* theBoss, const char* theName)
+{
+    int aBarX = 250, aBarY = 8, aBarW = 300;
+    g->SetColor(Color(0, 0, 0, 200));
+    g->FillRect(aBarX - 2, aBarY - 2, aBarW + 4, 18);
+    g->SetColor(Color(70, 20, 20));
+    g->FillRect(aBarX, aBarY, aBarW, 14);
+    g->SetColor(Color(200, 40, 40));
+    g->FillRect(aBarX, aBarY, aBarW * std::max(0, theBoss->mDragonHP) / DRAGON_HP, 14);
+    PvzpDrawString(g, theName, 400, aBarY + 30, FONT_BRIANNETOD16, Color(255, 230, 200), DS_ALIGN_CENTER);
+}
+
+static void FillOval(Graphics* g, float theCX, float theCY, float theRX, float theRY, const Color& theColor)
+{
+    g->SetColor(theColor);
+    int aTop = static_cast<int>(theCY - theRY), aBottom = static_cast<int>(theCY + theRY);
+    for (int y = aTop; y <= aBottom; y++)
+    {
+        float t = (y - theCY) / theRY;
+        float aHalf = theRX * sqrtf(std::max(0.0f, 1.0f - t * t));
+        g->FillRect(static_cast<int>(theCX - aHalf), y, static_cast<int>(aHalf * 2.0f) + 1, 1);
+    }
+}
+
+// the Brontosaurus's foot: a shadow that grows over the 3x3 square, then the leg comes down
+static void DrawMechStomp(Board* theBoard, Graphics* g, Zombie* theMech)
+{
+    int aPhase = theMech->mDragonFirePhase;
+    if (aPhase == 0 || theMech->mDragonBoltCount < 1)
+        return;
+    int aCol = theMech->mDragonBoltCol[0], aRow = theMech->mDragonBoltRow[0];
+    float cx = static_cast<float>(theBoard->GridToPixelX(aCol, aRow)) + 40.0f;
+    float cy = static_cast<float>(theBoard->GridToPixelY(aCol, aRow)) + 55.0f;
+    float aDrop;   // 0: foot up in the sky, 1: on the ground
+    if (aPhase > 0)
+    {
+        float aGrow = 1.0f - static_cast<float>(aPhase) / MECH_STOMP_WARN;   // 0 -> 1
+        FillOval(g, cx + 10.0f, cy + 15.0f, 40.0f + 75.0f * aGrow, 50.0f + 90.0f * aGrow, Color(0, 0, 0, 60 + static_cast<int>(70 * aGrow)));
+        if ((aPhase / 10) % 2 == 0)
+            PvzpDrawString(g, "!", static_cast<int>(cx), static_cast<int>(cy + 14), FONT_HOUSEOFTERROR28, Color(255, 120, 80), DS_ALIGN_CENTER);
+        aDrop = aPhase < 30 ? (30 - aPhase) / 30.0f * 0.25f : 0.0f;   // the foot starts to show at the top
+    }
+    else
+    {
+        float aFall = static_cast<float>(MECH_STOMP_FALL + aPhase) / MECH_STOMP_FALL;   // 0 -> 1 over the fall
+        aDrop = 0.25f + 0.75f * std::min(1.0f, aFall * 1.35f);
+        FillOval(g, cx + 10.0f, cy + 15.0f, 115.0f, 140.0f, Color(0, 0, 0, 130));
+    }
+    // the leg and foot: grey-green, like a Brontosaurus
+    float aFootY = -200.0f + (cy + 20.0f + 200.0f) * aDrop;   // where the sole is
+    Color aSkin(120, 140, 105), aShade(85, 100, 75), aNail(230, 220, 190);
+    g->SetColor(aShade);
+    g->FillRect(static_cast<int>(cx - 60), -60, 150, static_cast<int>(aFootY + 60.0f - 60.0f));
+    g->SetColor(aSkin);
+    g->FillRect(static_cast<int>(cx - 50), -60, 130, static_cast<int>(aFootY + 60.0f - 60.0f));
+    FillOval(g, cx + 10.0f, aFootY - 30.0f, 110.0f, 50.0f, aSkin);
+    for (int t = 0; t < 4; t++)
+        FillOval(g, cx - 75.0f + t * 50.0f, aFootY - 5.0f, 16.0f, 10.0f, aNail);
+}
+
 void SkyCity_DrawBossOverlay(Board* theBoard, Graphics* g)
 {
     Zombie* aDragon = FindDragon(theBoard);
     if (aDragon == nullptr || aDragon->mDragonDying > 0)
         return;
+    if (IsMech())
+    {
+        DrawMechStomp(theBoard, g, aDragon);
+        DrawBossBar(g, aDragon, "ZOMBOT DINOTRONIC MECHASAUR");
+        return;
+    }
     // the tiles it's about to strike, then the lightning bolts
     for (int i = 0; aDragon->mDragonFirePhase != 0 && i < aDragon->mDragonBoltCount; i++)
     {
@@ -809,15 +987,7 @@ void SkyCity_DrawBossOverlay(Board* theBoard, Graphics* g)
             g->FillRect(aCX - 30, aCY - 8, 60, 16);
         }
     }
-    // health bar
-    int aBarX = 250, aBarY = 8, aBarW = 300;
-    g->SetColor(Color(0, 0, 0, 200));
-    g->FillRect(aBarX - 2, aBarY - 2, aBarW + 4, 18);
-    g->SetColor(Color(70, 20, 20));
-    g->FillRect(aBarX, aBarY, aBarW, 14);
-    g->SetColor(Color(200, 40, 40));
-    g->FillRect(aBarX, aBarY, aBarW * std::max(0, aDragon->mDragonHP) / DRAGON_HP, 14);
-    PvzpDrawString(g, "ZOMBOT DARK DRAGON", 400, aBarY + 30, FONT_BRIANNETOD16, Color(255, 230, 200), DS_ALIGN_CENTER);
+    DrawBossBar(g, aDragon, "ZOMBOT DARK DRAGON");
 }
 
 bool SkyCity_UpdateZombie(Zombie* theZombie)

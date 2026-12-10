@@ -100,6 +100,10 @@ static std::vector<Dino> gDinos;
 static std::vector<Flight> gFlights;
 static std::vector<ZombieID> gRoared;      // T-Rex: zombies running faster
 static int gLastHerdWave = -1;
+struct Footprint { int mCol = 0, mRow = 0, mTimer = 0; };   // PvZ 1.5: the Brontosaurus's footprints (center tile)
+static void UpdateFootprints();
+static std::vector<Footprint> gFootprints;
+static const int FOOTPRINT_TICKS = 700;   // about 7 seconds
 
 bool DinoMarsh_Active()
 {
@@ -113,6 +117,7 @@ void DinoMarsh_Reset()
     gFlights.clear();
     gRoared.clear();
     gLastHerdWave = -1;
+    gFootprints.clear();
 }
 
 static float TileX(int theCol) { return 40.0f + theCol * 80.0f; }
@@ -653,6 +658,69 @@ void DinoMarsh_Update(Board* theBoard)
     }
     UpdateFlights(theBoard);
     UpdateRoared(theBoard);
+    UpdateFootprints();
+}
+
+// ---- PvZ 1.5: Bully Zombies -------------------------------------------------------------
+static const int BULLY_HP = 1100;
+
+void DinoMarsh_MakeBully(Zombie* theZombie)
+{
+    theZombie->mJurassicBully = true;
+    theZombie->mBodyHealth = BULLY_HP;
+    theZombie->mBodyMaxHealth = BULLY_HP;
+    theZombie->mScaleZombie *= 1.12f;   // a bit bigger than the others
+}
+
+void DinoMarsh_OnZombieInit(Zombie* theZombie)
+{
+    // In Dino Marsh (not the easy first Jurassic level) about a quarter of the plain zombies are Bullies
+    if (!Cheats_IsDinoMarsh() || Cheats_JurassicLevel() == 1 || theZombie->mBoard == nullptr ||
+        theZombie->mFromWave == Zombie::ZOMBIE_WAVE_UI || theZombie->mZombieType != ZombieType::ZOMBIE_NORMAL)
+        return;
+    if (Sexy::Rand(100) < 25)
+        DinoMarsh_MakeBully(theZombie);
+}
+
+void DinoMarsh_CallHerd(Board* theBoard)
+{
+    if (gDinos.empty() && theBoard)
+    {
+        gDinoBoard = theBoard;
+        SpawnHerd(theBoard);
+    }
+}
+
+// ---- PvZ 1.5: the Brontosaurus's footprint (Jurassic Marsh 5) ------------------------------
+void DinoMarsh_AddFootprint(Board* theBoard, int theCol, int theRow)
+{
+    (void)theBoard;
+    Footprint aPrint;
+    aPrint.mCol = theCol;
+    aPrint.mRow = theRow;
+    aPrint.mTimer = FOOTPRINT_TICKS;
+    gFootprints.push_back(aPrint);
+}
+
+bool DinoMarsh_Footprint(int theCol, int theRow)
+{
+    for (const Footprint& aPrint : gFootprints)
+    {
+        if (std::abs(aPrint.mCol - theCol) <= 1 && std::abs(aPrint.mRow - theRow) <= 1)
+            return true;
+    }
+    return false;
+}
+
+static void UpdateFootprints()
+{
+    for (size_t i = 0; i < gFootprints.size();)
+    {
+        if (--gFootprints[i].mTimer <= 0)
+            gFootprints.erase(gFootprints.begin() + i);
+        else
+            i++;
+    }
 }
 
 int DinoMarsh_HypnoLane(Board* theBoard, int theRow)
@@ -674,6 +742,24 @@ int DinoMarsh_HypnoLane(Board* theBoard, int theRow)
 
 // ---- Drawing (placeholder shapes until there's art) ---------------------------------------
 static bool gDrawHypno = false;   // the next dinosaur drawn is hypnotized: purple
+
+static void FillEllipse(Graphics* g, float theCX, float theCY, float theRX, float theRY, const Color& theColor);
+// a giant sunken footprint over the 3x3 tiles around its center, fading out at the end
+static void DrawFootprints(Board* theBoard, Graphics* g)
+{
+    for (const Footprint& aPrint : gFootprints)
+    {
+        int aAlpha = std::min(255, aPrint.mTimer * 4);
+        float cx = static_cast<float>(theBoard->GridToPixelX(aPrint.mCol, aPrint.mRow)) + 40.0f;
+        float cy = static_cast<float>(theBoard->GridToPixelY(aPrint.mCol, aPrint.mRow)) + 55.0f;
+        Color aDeep(60, 40, 20, aAlpha * 3 / 4);
+        Color aRim(110, 80, 45, aAlpha * 2 / 3);
+        FillEllipse(g, cx + 10.0f, cy + 10.0f, 112.0f, 135.0f, aRim);
+        FillEllipse(g, cx + 10.0f, cy + 20.0f, 100.0f, 118.0f, aDeep);    // the sole
+        for (int t = 0; t < 4; t++)                                       // four big toes along the front
+            FillEllipse(g, cx - 75.0f + t * 50.0f, cy - 105.0f + (t == 0 || t == 3 ? 18.0f : 0.0f), 22.0f, 26.0f, aDeep);
+    }
+}
 static void FillEllipse(Graphics* g, float theCX, float theCY, float theRX, float theRY, const Color& theColor)
 {
     g->SetColor(theColor);
@@ -830,12 +916,17 @@ bool DinoMarsh_DrawBackdrop(Board* theBoard, Graphics* g)
         g->FillRect(40, 80, 720, 500);
     }
 
+    DrawFootprints(theBoard, g);   // PvZ 1.5: under the plants and zombies
     if (gDinoBoard == theBoard)
     {
         for (const Dino& aDino : gDinos)
         {
             if (aDino.mType != DINO_PTERO)
-                DrawDinoShape(g, aDino.mType, aDino.mX, TileY(aDino.mRow), DinoAlpha(aDino), aDino.mAction, aDino.mAge, true);
+            {
+                gDrawHypno = aDino.mHypno;
+                DrawDinoShape(g, aDino.mType, aDino.mX, TileY(aDino.mRow), aDino.mHypno ? 255 : DinoAlpha(aDino), aDino.mAction, aDino.mAge, true);
+                gDrawHypno = false;
+            }
         }
     }
     return true;

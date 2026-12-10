@@ -45,7 +45,7 @@ void Primal_Planted(Plant* thePlant)
     {
         if (aZombie->mDead || aZombie->IsDeadOrDying() || aZombie->mMindControlled || aZombie->mRow != thePlant->mRow)
             continue;
-        if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+        if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->mSkyDragon)
             continue;
         aZombie->StartMindControlled();
     }

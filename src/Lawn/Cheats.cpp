@@ -308,7 +308,7 @@ static const char* kJurassicInfo[NUM_JURASSIC_LEVELS] = {
     "The full herd, every 4 waves.",
     "The herd comes every 3 waves.",
     "The herd comes from wave 2 and stays longer.",
-    "The herd comes every 2 waves. Good luck!" };
+    "BOSS: the Zombot calls a Brontosaurus to stomp your plants!" };
 static const char* kJurassicReward[NUM_JURASSIC_LEVELS] = {
     "PRIMAL SUNFLOWER", "PRIMAL PEASHOOTER", "PRIMAL POTATO MINE", "PERFUME-SHROOM", "MEGA CHOMPER (shop)" };
 // PvZ 1.5: how many Jurassic Marsh levels are beaten (you have to beat them in order)
@@ -369,7 +369,8 @@ static bool ChallengeLevelLocked(int theType, int theLevel)   // theLevel 1..50
 bool Cheats_BlocksZombieSpawning()
 {
     // Sky 5: no waves at all, every zombie comes from the dragon
-    return Cheats_IsSandbox() || gChallenge.mType == CHALLENGE_REBELLION || gChallenge.mDragonDefeated || Cheats_ExtraLevel() == 5;
+    return Cheats_IsSandbox() || gChallenge.mType == CHALLENGE_REBELLION || gChallenge.mDragonDefeated || Cheats_ExtraLevel() == 5 ||
+        Cheats_JurassicLevel() == 5;   // PvZ 1.5: the Jurassic Marsh 5 Zombot calls in its own zombies
 }
 
 bool Cheats_DragonDefeated()
@@ -1070,7 +1071,27 @@ static void UpdateChallengeBoard(Board* theBoard)
     if (gChallenge.mType == CHALLENGE_ENDANGERED)
         UpdateEndangered(theBoard);
     if (gChallenge.mType == CHALLENGE_DINO_MARSH && theBoard->mApp->mGameScene == GameScenes::SCENE_PLAYING)
+    {
         DinoMarsh_Update(theBoard);   // PvZ 1.5
+        // Jurassic Marsh 5 is a boss battle: the Zombot Dinotronic Mechasaur comes after a short setup time
+        if (Cheats_JurassicLevel() == 5 && !gChallenge.mDragonSpawned)
+        {
+            for (Zombie* aZombie : theBoard->mZombies)
+                if (!aZombie->mDead && aZombie->mSkyDragon)
+                    gChallenge.mDragonSpawned = true;   // (a loaded game already has it)
+            if (!gChallenge.mDragonSpawned && ++gChallenge.mDragonDelay >= 1500)
+            {
+                if (Zombie* aBoss = theBoard->AddZombie(ZombieType::ZOMBIE_NORMAL, 0))
+                {
+                    gChallenge.mDragonSpawned = true;
+                    aBoss->mJurassicBully = false;
+                    SkyCity_MakeDragon(aBoss);
+                    theBoard->DisplayAdvice("The Zombot Dinotronic Mechasaur is here! Shoot it from every lane, and watch out for the Brontosaurus's foot!",
+                        MessageStyle::MESSAGE_STYLE_HINT_FAST, AdviceType::ADVICE_NONE);
+                }
+            }
+        }
+    }
 
     // Ambush: once the first wave arrives, every other wave comes with it
     if (gChallenge.mType == CHALLENGE_AMBUSH && gChallenge.mAmbushBoard != theBoard &&

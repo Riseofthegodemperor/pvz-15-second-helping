@@ -191,6 +191,7 @@ public:
     int32_t                         mSkyFall;                                   // falling out of the sky: counts up
     float                           mSkyFallScale;
     bool                            mSkyParachute;                              // a carrier imp floating down out of the sky
+    bool                            mJurassicBully;                             // PvZ 1.5 Bully Zombie (Dino Marsh): 1100 health, can't be knocked back
 
 public:
 	Zombie();

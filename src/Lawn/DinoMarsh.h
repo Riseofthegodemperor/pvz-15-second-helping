@@ -21,12 +21,19 @@
 // =====================================================================================
 
 class Board;
+class Zombie;
 namespace Sexy { class Graphics; }
 
 bool    DinoMarsh_Active();
 void    DinoMarsh_Reset();
 void    DinoMarsh_Update(Board* theBoard);
-int     DinoMarsh_HypnoLane(Board* theBoard, int theRow);   // PvZ 1.5 Perfume-shroom: dinosaurs in the lane turn on the zombies
+int     DinoMarsh_HypnoLane(Board* theBoard, int theRow);
+void    DinoMarsh_OnZombieInit(Zombie* theZombie);            // some plain zombies in Dino Marsh come as Bully Zombies
+void    DinoMarsh_MakeBully(Zombie* theZombie);
+void    DinoMarsh_CallHerd(Board* theBoard);                  // Jurassic Marsh 5 boss: a herd right now (if none is here)
+void    DinoMarsh_AddFootprint(Board* theBoard, int theCol, int theRow);   // Brontosaurus stomp: 3x3 around it, no planting for 7 s
+bool    DinoMarsh_Footprint(int theCol, int theRow);
+   // PvZ 1.5 Perfume-shroom: dinosaurs in the lane turn on the zombies
 bool    DinoMarsh_DrawBackdrop(Board* theBoard, Sexy::Graphics* g);   // the marsh picture and the dinosaurs on the ground
 void    DinoMarsh_DrawOverlay(Board* theBoard, Sexy::Graphics* g);    // flying Pterodactyls
 void    DinoMarsh_DrawIcon(Sexy::Graphics* g, int x, int y);          // More menu card

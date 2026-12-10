@@ -26,6 +26,7 @@
 #include "Board.h"
 #include "../ConstEnums.h"
 #include "Zombie.h"
+#include "DinoMarsh.h"   // PvZ 1.5
 #include "Cutscene.h"
 #include "GridItem.h"
 #include "LawnMower.h"
@@ -228,6 +229,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     mSkyFall = 0;
     mSkyFallScale = 1.0f;
     mSkyParachute = false;
+    mJurassicBully = false;
 	mRelatedZombieID = ZombieID::ZOMBIEID_NULL;
 	mZombieRect = Rect(36, 0, 42, 115);
 	mZombieAttackRect = Rect(50, 0, 20, 115);
@@ -931,6 +933,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 
 	Cheats_OnZombieInit(this);   // Giga Gathering: double health
 	SkyCity_OnZombieInit(this);  // Sky City: jetpacks
+	DinoMarsh_OnZombieInit(this);   // PvZ 1.5 Dino Marsh: Bully Zombies
 
 	if (IsOnBoard())
 	{
@@ -5796,6 +5799,8 @@ void Zombie::DrawReanim(Graphics* g, const ZombieDrawPosition& theDrawPos, int t
         aExtraAdditiveColor = aEnableExtraAdditiveDraw ? ColorAdd(aPlantFoodGlow, aExtraAdditiveColor) : aPlantFoodGlow;
         aEnableExtraAdditiveDraw = true;
     }
+	if (mJurassicBully && aColorOverride.mRed == 255 && aColorOverride.mGreen == 255 && aColorOverride.mBlue == 255)
+		aColorOverride = Color(225, 170, 120, aColorOverride.mAlpha);   // PvZ 1.5: the Bully Zombie's caveman tan
 	aBodyReanim->mColorOverride = aColorOverride;
 	aBodyReanim->mExtraAdditiveColor = aExtraAdditiveColor;
 	aBodyReanim->mEnableExtraAdditiveDraw = aEnableExtraAdditiveDraw;
