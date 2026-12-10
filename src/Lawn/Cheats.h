@@ -52,6 +52,7 @@ enum CheatsChallenge
     CHALLENGE_MIRROR,          // every plant you plant sends a zombie worth the same
     CHALLENGE_SKY_CITY,        // defend the airship: only the deck can be planted on
     CHALLENGE_SKY_STORM,       // Extra Levels: a sky world, gChallenge.mExtraLevel picks which
+    CHALLENGE_DINO_MARSH,      // PvZ 1.5: Danny's marsh map, dinosaurs help the zombies (DinoMarsh.cpp)
     NUM_CHALLENGES
 };
 bool                    Cheats_IsChallenge();
@@ -99,6 +100,7 @@ bool                    Cheats_BoardKeyDown(Board* theBoard, Sexy::KeyCode theKe
 void                    Cheats_OnPlantAdded(Board* theBoard, Plant* thePlant);
 bool                    Cheats_PlantColumn();
 bool                    Cheats_IsSkyCity();
+bool                    Cheats_IsDinoMarsh();
 int                     Cheats_SkyNumWaves(int theNumWaves);
 int                     Cheats_ExtraLevel();
 void                    SkyCity_MakeCarrier(Zombie* theZombie);

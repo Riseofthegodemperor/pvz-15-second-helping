@@ -4,6 +4,7 @@
 #include "Plant.h"
 #include "Zombie.h"
 #include "Cheats.h"
+#include "DinoMarsh.h"
 #include "Cutscene.h"
 #include "PlantFood.h"
 #include "SeedPacket.h"
@@ -303,6 +304,7 @@ static const char* ChallengeName(int theType)
     case CHALLENGE_MIRROR:          return "Mirror";
     case CHALLENGE_SKY_CITY:        return "Sky City";
     case CHALLENGE_SKY_STORM:       return "Extra Level";
+    case CHALLENGE_DINO_MARSH:      return "Dino Marsh";
     default:                        return "";
     }
 }
@@ -658,6 +660,7 @@ void Cheats_LeaveChallenge(LawnApp* theApp)
     gChallenge.mLevel = 0;
     gChallenge.mExtraLevel = 0;
     ResetChallengeBoardState();   // no health bars or ship left over for the next game
+    DinoMarsh_Reset();
 }
 
 void Cheats_DecorateLevelName(std::string& theLevelName)
@@ -785,6 +788,14 @@ static const int SKY_DECK_COLUMNS = 3;
 
 static const int SKY_LEVEL = 9;            // waves and sun like level 1-9, with Sky City's own zombies
 
+
+// PvZ 1.5: Dino Marsh is one set level too, played like level 1-9
+static const int DINO_LEVEL = 9;
+
+bool Cheats_IsDinoMarsh()
+{
+    return gChallenge.mType == CHALLENGE_DINO_MARSH;
+}
 
 bool Cheats_IsSkyCity()
 {
@@ -981,6 +992,8 @@ static void UpdateChallengeBoard(Board* theBoard)
         UpdateRebellion(theBoard);
     if (gChallenge.mType == CHALLENGE_ENDANGERED)
         UpdateEndangered(theBoard);
+    if (gChallenge.mType == CHALLENGE_DINO_MARSH && theBoard->mApp->mGameScene == GameScenes::SCENE_PLAYING)
+        DinoMarsh_Update(theBoard);   // PvZ 1.5
 
     // Ambush: once the first wave arrives, every other wave comes with it
     if (gChallenge.mType == CHALLENGE_AMBUSH && gChallenge.mAmbushBoard != theBoard &&
@@ -1361,7 +1374,9 @@ public:
         return Rect(250, 175 + i * 120, 300, 70);
     }
     static Rect ChallengeButton(int i) { return Rect(144 + (i % 3) * 172, 152 + (i / 3) * 98, 166, 92); }
-    static constexpr int kNumChallenges = CHALLENGE_SKY_CITY;   // the cards (Extra Levels have their own page)
+    static constexpr int kNumChallenges = CHALLENGE_SKY_CITY + 1;   // the cards (Extra Levels have their own page), Dino Marsh last
+    // the challenge on card i (they're in enum order, except Dino Marsh comes after the Extra Levels' entry)
+    static int CardType(int i) { return i + 1 <= CHALLENGE_SKY_CITY ? i + 1 : CHALLENGE_DINO_MARSH; }
     static constexpr int kCardsPerPage = 9;
     int         mChallengePage = 0;
     static Rect PageArrowRect() { return Rect(600, 116, 48, 30); }
@@ -1478,6 +1493,9 @@ public:
             aCache->DrawCachedZombie(&aZombieG, x + 22, y - 2, ZombieType::ZOMBIE_NORMAL);
             break;
         }
+        case CHALLENGE_DINO_MARSH:
+            DinoMarsh_DrawIcon(&aG, x, y);
+            break;
         case CHALLENGE_GOOD_CHOICE:
             aG.mScaleX = aG.mScaleY = 0.26f;
             aCache->DrawCachedPlant(&aG, x - 2, y + 4, SeedType::SEED_PEASHOOTER, DrawVariation::VARIATION_NORMAL);
@@ -1564,6 +1582,7 @@ public:
                 { "Protect the", "Puff-shrooms in", "column 6!" },
                 { "Every plant sends", "a zombie worth", "the same sun." },
                 { "Defend the", "airship from", "jetpack zombies!" },
+                { "Dinosaurs show", "up and help", "the zombies!" },
             };
             // arrow to the next page of challenges
             {
@@ -1584,12 +1603,12 @@ public:
             {
                 Rect aRect = ChallengeButton(i % kCardsPerPage);
                 DrawWoodButton(g, aRect, Over(aRect));
-                PvzpDrawString(g, ChallengeName(i + 1), aRect.mX + aRect.mWidth / 2, aRect.mY + 20, FONT_HOUSEOFTERROR16, aCream, DS_ALIGN_CENTER);
-                DrawChallengeIcon(g, i + 1, aRect.mX + 4, aRect.mY + 28);
+                PvzpDrawString(g, ChallengeName(CardType(i)), aRect.mX + aRect.mWidth / 2, aRect.mY + 20, FONT_HOUSEOFTERROR16, aCream, DS_ALIGN_CENTER);
+                DrawChallengeIcon(g, CardType(i), aRect.mX + 4, aRect.mY + 28);
                 for (int aLine = 0; aLine < 3; aLine++)
                     PvzpDrawString(g, aInfo[i][aLine], aRect.mX + 60 + (aRect.mWidth - 62) / 2, aRect.mY + 44 + aLine * 15, FONT_BRIANNETOD12, Color(255, 235, 190), DS_ALIGN_CENTER);
             }
-            PvzpDrawString(g, mChallengePage == 0 ? "No lawnmowers in challenges. You pick the level next." : "Sky City is its own level: beat it to unlock the Sky map in Sandbox.",
+            PvzpDrawString(g, mChallengePage == 0 ? "No lawnmowers in challenges. You pick the level next." : "Sky City and Dino Marsh are their own levels. Beat Sky City to unlock the Sky map in Sandbox.",
                 400, 452, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
         }
         else
@@ -1705,6 +1724,15 @@ public:
             {
                 if (ChallengeButton(i % kCardsPerPage).Contains(x, y))
                 {
+                    if (CardType(i) == CHALLENGE_DINO_MARSH)
+                    {
+                        // PvZ 1.5: Dino Marsh is one set level on its own map
+                        mApp->PlaySample(SOUND_GRAVEBUTTON);
+                        gChallenge.mPendingType = CHALLENGE_DINO_MARSH;
+                        gChallenge.mPendingLevel = DINO_LEVEL;
+                        Cheats_CloseMoreMenu(mApp);
+                        return;
+                    }
                     if (i + 1 == CHALLENGE_SKY_CITY)
                     {
                         // Sky City is one set level: no level picker
@@ -2102,6 +2130,8 @@ void Cheats_PickBackground(Board* theBoard)
 {
     if (gSandbox.mActive)
         theBoard->mBackground = gSandboxMaps[gSandbox.mMap % SANDBOX_NUM_MAPS];
+    else if (Cheats_IsDinoMarsh())
+        theBoard->mBackground = BackgroundType::BACKGROUND_1_DAY;   // a plain 5-lane lawn under the marsh picture
 }
 
 void Cheats_UpdateBoard(Board* theBoard)
@@ -2826,6 +2856,7 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
 {
     ModArt_DrawProblems(g);   // PvZ 1.5: if any of Bubba's pictures failed to load, say which
     SkyCity_DrawBossOverlay(theBoard, g);   // the dragon's lightning and health bar (only if it's here)
+    DinoMarsh_DrawOverlay(theBoard, g);     // PvZ 1.5: flying Pterodactyls
     LawnApp* aApp = theBoard->mApp;
     DrawSpeedButton(theBoard, g);
     if (!gSandbox.mActive)

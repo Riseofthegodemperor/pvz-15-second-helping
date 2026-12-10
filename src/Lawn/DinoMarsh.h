@@ -1,0 +1,31 @@
+#pragma once
+
+// =====================================================================================
+//  PvZ 1.5: Dino Marsh (Danny's challenge and lawn picture)
+//
+//  A More menu challenge on its own map, played like level 1-9. Every few waves a herd of
+//  dinosaurs shows up: all at once, one in each lane, one of each kind. They stand still
+//  (only the Raptor paces its lane) and mess with the zombies, not your plants... mostly:
+//    Raptor        kicks a zombie up to 4 tiles forward (never past the 3rd column). Leaves after 5 kicks.
+//    Stegosaurus   snares up to 3 zombies with its tail and flings them onto random tiles,
+//                  any lane, no closer than the 4th column. Leaves after 3 flings.
+//    Pterodactyl   carries a zombie (not Imps or Gargantuars) to the first tile, where it turns
+//                  around and walks back to the right. Leaves after 3 carries.
+//    T-Rex         roars once: zombies in its lane speed up until a plant stops them (slowing
+//                  pauses it), and every backward zombie turns around. Then it leaves.
+//    Ankylosaurus  whacks zombies forward into your first plant, pushing that plant and the ones
+//                  behind it back a tile (off the lawn from the first column). With no plant in
+//                  the way the zombie lands on the 2nd column. It also shoves plants off the 8th
+//                  and 9th columns. Leaves after 6 whacks.
+//  The dinosaurs are drawn as simple placeholder shapes until there's art for them.
+// =====================================================================================
+
+class Board;
+namespace Sexy { class Graphics; }
+
+bool    DinoMarsh_Active();
+void    DinoMarsh_Reset();
+void    DinoMarsh_Update(Board* theBoard);
+bool    DinoMarsh_DrawBackdrop(Board* theBoard, Sexy::Graphics* g);   // the marsh picture and the dinosaurs on the ground
+void    DinoMarsh_DrawOverlay(Board* theBoard, Sexy::Graphics* g);    // flying Pterodactyls
+void    DinoMarsh_DrawIcon(Sexy::Graphics* g, int x, int y);          // More menu card

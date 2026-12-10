@@ -71,6 +71,7 @@ That setup isn't needed on Windows.
   Replaces IMAGE_PVZ_LOGO on the title screen, centered, using the same drop-in animation. When it
   loads successfully, PlantFood_DrawTitleBanner is skipped (the logo already says "Second Helping").
 - `src/Lawn/SkyCityImage.h` is the Sky City board background, also embedded.
+- `src/Lawn/DinoMarshImage.h` is Danny's Dino Marsh lawn, made by `tools/pvz15/gen_dinomarsh.py <picture>` (scales one tile to 80x100; the script prints where its top-left goes, which must match DINO_IMAGE_X/Y in DinoMarsh.cpp).
 
 ## Where things are
 
@@ -80,6 +81,7 @@ That setup isn't needed on Windows.
 | `src/Lawn/Families.*` | PvZ2 plant families and the 12 Power Mints, the two-page seed chooser, and the **new plants' names, shop items, Crazy Dave text and Almanac text**. |
 | `src/Lawn/Cheats.*` | Options > Cheats: Full Unlock (clones the save) and Sandbox (zombie bar, spawn toggles, map cycling). The More menu challenges (Friendly Fire, Ambush, Rebellion, Sleep Deprived, Giga Gathering, Inflation, Good Choice, Endangered, Mirror), Sky City, and the Extra Levels (`gExtraLevels`). `gChallenge` holds per-board challenge state and is reset by `ResetChallengeBoardState()`. |
 | `src/Lawn/SkyCity.cpp` | Everything in the sky: jetpacks and falling, Cloak Zombies, Imp Attackers, Imp Carriers and their parachuting imps, the Dark Dragon boss, the Sky 5 storm. |
+| `src/Lawn/DinoMarsh.*` | The Dino Marsh challenge (CHALLENGE_DINO_MARSH, its own card after Sky City, one set level played like 1-9): a herd of five dinosaurs (Raptor, Stegosaurus, Pterodactyl, T-Rex, Ankylosaurus), one per lane, with waves 3, 7, 11... Placeholder shapes until there's art. |
 | `src/Lawn/MegaGatling.*` | The Mega Gatling Pea and its fusions, and the Mega Threepeater. |
 | `src/Lawn/MegaDoom.*` | The Mega Doom-shroom: growth stages, explosion, lava tiles. |
 | `src/Lawn/ModArt.*`, `ModArtData.h` | Bubba's art (above). |

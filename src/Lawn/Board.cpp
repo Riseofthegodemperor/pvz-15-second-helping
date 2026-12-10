@@ -30,6 +30,7 @@
 #include "Coin.h"
 #include "Plant.h"
 #include "Zombie.h"
+#include "DinoMarsh.h"
 #include "Cutscene.h"
 #include "GridItem.h"
 #include "Challenge.h"
@@ -5981,7 +5982,7 @@ void Board::DrawIce(Graphics* g, int theGridY)
 
 void Board::DrawBackdrop(Graphics* g)
 {
-	if (SkyCity_DrawBackdrop(this, g))   // PvZ 1.5 Sky City: the airship picture
+	if (SkyCity_DrawBackdrop(this, g) || DinoMarsh_DrawBackdrop(this, g))   // PvZ 1.5 Sky City / Dino Marsh pictures
 	{
 		mChallenge->DrawBackdrop(g);
 		return;
