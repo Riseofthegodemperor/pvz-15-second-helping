@@ -4,6 +4,7 @@
 #include "Plant.h"
 #include "Zombie.h"
 #include "Cheats.h"
+#include "System/PlayerInfo.h"
 #include "DinoMarshImage.h"
 #include "FileSystem.h"
 #include "../LawnApp.h"
@@ -207,6 +208,28 @@ static int FirstPlantLeftOf(Board* theBoard, int theRow, int theCol)
 }
 
 // ---- Herds ------------------------------------------------------------------------------
+// mPurchases[71] (air zombies seen) also keeps which dinosaurs you've seen, from bit 16 up
+static int SeenBit(int theKind) { return 16 << theKind; }
+
+static void MarkSeen(LawnApp* theApp, int theKind)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr || Cheats_IsSandbox())
+        return;
+    uint32_t& aSeen = theApp->mPlayerInfo->mPurchases[PURCHASE_AIR_ZOMBIES_SEEN];
+    if ((aSeen & SeenBit(theKind)) == 0)
+    {
+        aSeen |= SeenBit(theKind);
+        theApp->mPlayerInfo->SaveDetails();
+    }
+}
+
+bool DinoMarsh_Seen(LawnApp* theApp, int theKind)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr)
+        return false;
+    return (theApp->mPlayerInfo->mPurchases[PURCHASE_AIR_ZOMBIES_SEEN] & SeenBit(theKind)) != 0;
+}
+
 static void Leave(Dino& theDino)
 {
     if (theDino.mLeaving == 0)
@@ -244,6 +267,7 @@ static void SpawnHerd(Board* theBoard)
         aDino.mDir = Sexy::Rand(2) ? 1.0f : -1.0f;
         aDino.mCooldown = 100 + Sexy::Rand(100);
         gDinos.push_back(aDino);
+        MarkSeen(theBoard->mApp, aDino.mType);
     }
     theBoard->mApp->PlaySample(SOUND_GARGANTUAR_THUMP);
     theBoard->ShakeBoard(0, 4);
@@ -515,10 +539,37 @@ static void UpdateRoared(Board* theBoard)
     }
 }
 
+// Sandbox: a dinosaur placed by hand, standing on the tile clicked
+void DinoMarsh_SandboxSpawn(Board* theBoard, int theKind, int theRow, int theX)
+{
+    if (theKind < 0 || theKind >= NUM_DINO_TYPES)
+        return;
+    if (gDinoBoard != theBoard)
+    {
+        DinoMarsh_Reset();
+        gDinoBoard = theBoard;
+    }
+    Dino aDino;
+    aDino.mType = static_cast<DinoType>(theKind);
+    aDino.mRow = theRow;
+    int aCol = std::clamp((theX - 40) / 80, 0, 8);
+    aDino.mX = aDino.mHomeX = TileX(aCol);
+    aDino.mDir = -1.0f;
+    aDino.mCooldown = 60;
+    gDinos.push_back(aDino);
+    theBoard->mApp->PlaySample(SOUND_GARGANTUAR_THUMP);
+}
+
 void DinoMarsh_Update(Board* theBoard)
 {
-    if (!DinoMarsh_Active())
+    bool aSandbox = Cheats_IsSandbox();
+    if (!DinoMarsh_Active() && !aSandbox)
         return;
+    if (aSandbox && gDinoBoard != theBoard)
+    {
+        DinoMarsh_Reset();
+        gDinoBoard = theBoard;
+    }
     if (gDinoBoard != theBoard)
     {
         DinoMarsh_Reset();
@@ -529,7 +580,7 @@ void DinoMarsh_Update(Board* theBoard)
 
     // a new herd with wave 3, 7, 11... once the last one has gone
     int aWave = theBoard->mCurrentWave;
-    if (gDinos.empty() && aWave != gLastHerdWave && aWave >= DINO_FIRST_WAVE && (aWave - DINO_FIRST_WAVE) % DINO_WAVE_GAP == 0)
+    if (!aSandbox && gDinos.empty() && aWave != gLastHerdWave && aWave >= DINO_FIRST_WAVE && (aWave - DINO_FIRST_WAVE) % DINO_WAVE_GAP == 0)
     {
         gLastHerdWave = aWave;
         SpawnHerd(theBoard);
@@ -739,9 +790,86 @@ bool DinoMarsh_DrawBackdrop(Board* theBoard, Graphics* g)
     return true;
 }
 
+void DinoMarsh_DrawGround(Board* theBoard, Graphics* g)
+{
+    if (DinoMarsh_Active() || !Cheats_IsSandbox() || gDinoBoard != theBoard)
+        return;   // (the marsh draws its own with the picture)
+    for (const Dino& aDino : gDinos)
+    {
+        if (aDino.mType != DINO_PTERO)
+            DrawDinoShape(g, aDino.mType, aDino.mX, TileY(aDino.mRow), DinoAlpha(aDino), aDino.mAction, aDino.mAge, true);
+    }
+}
+
+const char* DinoMarsh_KindName(int theKind)
+{
+    return DinoName(static_cast<DinoType>(theKind));
+}
+
+const char* DinoMarsh_KindLabel(int theKind)
+{
+    switch (theKind)
+    {
+    case DINO_RAPTOR: return "RAPTOR";
+    case DINO_STEGO:  return "STEGO";
+    case DINO_PTERO:  return "PTERO";
+    case DINO_TREX:   return "T-REX";
+    case DINO_ANKY:   return "ANKY";
+    default:          return "";
+    }
+}
+
+// A small picture of one kind in a theSize box whose top-left is (x, y)
+void DinoMarsh_DrawKindIcon(Graphics* g, int theKind, float x, float y, float theSize)
+{
+    float s = theSize / 46.0f;
+    DinoType aType = static_cast<DinoType>(theKind);
+    Color aBody = DinoColor(aType, 255);
+    Color aDark(aBody.mRed * 6 / 10, aBody.mGreen * 6 / 10, aBody.mBlue * 6 / 10);
+    Color aEye(255, 240, 120);
+    float cx = x + 25 * s, cy = y + 22 * s;
+    switch (aType)
+    {
+    case DINO_PTERO:
+        FillEllipse(g, cx - 9 * s, cy - 2 * s, 11 * s, 4 * s, aDark);
+        FillEllipse(g, cx + 9 * s, cy - 2 * s, 11 * s, 4 * s, aDark);
+        FillEllipse(g, cx, cy, 6 * s, 5 * s, aBody);
+        FillEllipse(g, cx - 9 * s, cy - 6 * s, 5 * s, 3 * s, aBody);
+        break;
+    case DINO_STEGO:
+        for (int i = 0; i < 3; i++)
+            FillEllipse(g, cx - 6 * s + i * 6 * s, cy - 9 * s, 3 * s, 5 * s, Color(240, 200, 60));
+        FillEllipse(g, cx + 14 * s, cy + 2 * s, 7 * s, 3 * s, aDark);
+        FillEllipse(g, cx, cy, 14 * s, 8 * s, aBody);
+        FillEllipse(g, cx - 15 * s, cy + 2 * s, 5 * s, 4 * s, aBody);
+        break;
+    case DINO_ANKY:
+        FillEllipse(g, cx + 15 * s, cy + 3 * s, 7 * s, 2 * s, aDark);
+        FillEllipse(g, cx + 22 * s, cy + 3 * s, 4 * s, 4 * s, Color(90, 70, 40));
+        FillEllipse(g, cx, cy + 2 * s, 15 * s, 8 * s, aBody);
+        FillEllipse(g, cx - 16 * s, cy + 3 * s, 5 * s, 4 * s, aBody);
+        break;
+    case DINO_TREX:
+        FillEllipse(g, cx + 13 * s, cy + 4 * s, 10 * s, 4 * s, aDark);
+        FillEllipse(g, cx + 2 * s, cy + 4 * s, 10 * s, 10 * s, aBody);
+        FillEllipse(g, cx - 9 * s, cy - 8 * s, 10 * s, 6 * s, aBody);
+        FillEllipse(g, cx - 14 * s, cy - 4 * s, 5 * s, 3 * s, Color(90, 10, 10));
+        break;
+    default:   // Raptor
+        FillEllipse(g, cx + 10 * s, cy, 11 * s, 3 * s, aDark);
+        FillEllipse(g, cx, cy + 1 * s, 10 * s, 6 * s, aBody);
+        g->SetColor(aDark);
+        g->FillRect(static_cast<int>(cx - 4 * s), static_cast<int>(cy + 5 * s), static_cast<int>(3 * s) + 1, static_cast<int>(9 * s));
+        g->FillRect(static_cast<int>(cx + 2 * s), static_cast<int>(cy + 5 * s), static_cast<int>(3 * s) + 1, static_cast<int>(9 * s));
+        FillEllipse(g, cx - 11 * s, cy - 7 * s, 6 * s, 4 * s, aBody);
+        break;
+    }
+    FillEllipse(g, cx - 12 * s, cy - (aType == DINO_TREX ? 10 : aType == DINO_PTERO ? 7 : aType == DINO_RAPTOR ? 8 : -2) * s, 1.5f * s, 1.5f * s, aEye);
+}
+
 void DinoMarsh_DrawOverlay(Board* theBoard, Graphics* g)
 {
-    if (!DinoMarsh_Active() || gDinoBoard != theBoard)
+    if ((!DinoMarsh_Active() && !Cheats_IsSandbox()) || gDinoBoard != theBoard)
         return;
     for (const Dino& aDino : gDinos)
     {

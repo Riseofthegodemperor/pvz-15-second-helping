@@ -79,7 +79,7 @@ That setup isn't needed on Windows.
 |---|---|
 | `src/Lawn/PlantFood.*` | The original Plant Food mod: PvZ2-style Plant Food for every plant, glowing zombies drop it, the bank and Crazy Dave slots, Zen Garden fertilizer, Boosted plants. Also `PLANTFOOD_MOD_VERSION`. |
 | `src/Lawn/Families.*` | PvZ2 plant families and the 12 Power Mints, the two-page seed chooser, and the **new plants' names, shop items, Crazy Dave text and Almanac text**. |
-| `src/Lawn/Cheats.*` | Options > Cheats: Full Unlock (clones the save) and Sandbox (zombie bar, spawn toggles, map cycling). The More menu challenges (Friendly Fire, Ambush, Rebellion, Sleep Deprived, Giga Gathering, Inflation, Good Choice, Endangered, Mirror), Sky City, and the Extra Levels (`gExtraLevels`). `gChallenge` holds per-board challenge state and is reset by `ResetChallengeBoardState()`. |
+| `src/Lawn/Cheats.*` | Options > Cheats: Full Unlock (clones the save) and Sandbox (zombie bar, spawn toggles, map cycling; tabs: Zombies/Hazards on the bar via `ZombieBarEntries`, Plants/Upgrades/Items on the seed bank via `PlantBankEntries`, items are `ITEM_ENTRY + OBJ_*`). The More menu challenges (Friendly Fire, Ambush, Rebellion, Sleep Deprived, Giga Gathering, Inflation, Good Choice, Endangered, Mirror), Sky City, and the Extra Levels (`gExtraLevels`). `gChallenge` holds per-board challenge state and is reset by `ResetChallengeBoardState()`. |
 | `src/Lawn/SkyCity.cpp` | Everything in the sky: jetpacks and falling, Cloak Zombies, Imp Attackers, Imp Carriers and their parachuting imps, the Dark Dragon boss, the Sky 5 storm. |
 | `src/Lawn/DinoMarsh.*` | The Dino Marsh challenge (CHALLENGE_DINO_MARSH, its own card after Sky City, one set level played like 1-9): a herd of five dinosaurs (Raptor, Stegosaurus, Pterodactyl, T-Rex, Ankylosaurus), one per lane, with waves 3, 7, 11... Placeholder shapes until there's art. |
 | `src/Lawn/MegaGatling.*` | The Mega Gatling Pea and its fusions, and the Mega Threepeater. |
@@ -99,7 +99,7 @@ That setup isn't needed on Windows.
 | 68 | Spinapple |
 | 69 | Moon Bean |
 | 70 | Sky Pot |
-| 71 | Air zombies met, bit flags: 1 Cloak, 2 Imp Attacker, 4 Imp Carrier, 8 Dark Dragon (beat Sky 5). These unlock them in Sandbox. |
+| 71 | Air zombies met, bit flags: 1 Cloak, 2 Imp Attacker, 4 Imp Carrier, 8 Dark Dragon (beat Sky 5). Dinosaurs seen in Dino Marsh: 16 << kind (Raptor, Stego, Ptero, T-Rex, Anky). These unlock them in Sandbox. |
 | 72 | Mega Gatling Pea (bought in the shop) |
 | 73 | Mega Doom-shroom (bought in the shop) |
 | 74 | Mega Threepeater (bought in the shop) |

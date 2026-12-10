@@ -1863,7 +1863,6 @@ static SeedType SandboxPlantAt(int theEntry)
     return static_cast<SeedType>(theEntry < static_cast<int>(SeedType::SEED_IMITATER) ? theEntry : theEntry + 1);
 }
 static const int SANDBOX_NUM_EXTRAS = 4;                                                // rake and the three vases
-static const int SANDBOX_NUM_PLANTS = SANDBOX_NUM_REAL_PLANTS + SANDBOX_NUM_EXTRAS;      // ...plus those at the end
 // The bottom bar: every zombie, then Dr. Zomboss's tricks and lawn objects
 enum SandboxObject
 {
@@ -1877,13 +1876,14 @@ enum SandboxObject
     OBJ_IMP_ATTACKER,
     OBJ_IMP_CARRIER,
     OBJ_DARK_DRAGON,       // unlocks by beating Sky 5
+    OBJ_DINO_RAPTOR,       // PvZ 1.5 Dino Marsh dinosaurs (Hazards tab): unlock when you first see them
+    OBJ_DINO_LAST = OBJ_DINO_RAPTOR + DINO_NUM_KINDS - 1,
     OBJ_COUNT,      // end of the zombie bar
     OBJ_RAKE = OBJ_COUNT,  // these live at the end of the plant list instead:
     OBJ_VASE,              // Vasebreaker vase: a random plant or zombie inside
     OBJ_PLANT_VASE,        // leaf vase: a plant inside
     OBJ_ZOMBIE_VASE,       // zombie vase: a zombie inside
 };
-static const int SANDBOX_NUM_ZOMBIES = OBJ_COUNT;   // entries in the bar
 static const int SANDBOX_NUM_MAPS = 7;   // the 7th, Sky, unlocks by beating Sky City
 static const int SANDBOX_SKY_MAP = 6;
 static const int PURCHASE_SKY_CITY_BEATEN = 65;   // PlayerInfo::mPurchases slot
@@ -1903,6 +1903,18 @@ static bool AirEntryLocked(LawnApp* theApp, int theEntry)
 static bool IsAirEntry(int theEntry)
 {
     return theEntry >= OBJ_CLOAK_ZOMBIE && theEntry <= OBJ_DARK_DRAGON;
+}
+
+static bool IsDinoEntry(int theEntry)
+{
+    return theEntry >= OBJ_DINO_RAPTOR && theEntry <= OBJ_DINO_LAST;
+}
+
+static bool EntryLocked(LawnApp* theApp, int theEntry)
+{
+    if (IsDinoEntry(theEntry))
+        return !DinoMarsh_Seen(theApp, theEntry - OBJ_DINO_RAPTOR);
+    return AirEntryLocked(theApp, theEntry);
 }
 
 static const int BAR_Y = 548;
@@ -1983,9 +1995,80 @@ struct SandboxState
     bool    mStatus[NUM_SANDBOX_STATUSES] = {};
     bool    mPlantStatus[NUM_PLANT_STATUSES] = {};
     int     mStatusMenuOpen = -1;   // MENU_NONE, MENU_ZOMBIE or MENU_PLANT
+    int     mZombieTab = 0;         // PvZ 1.5: ZTAB_*
+    int     mPlantTab = 0;          // PvZ 1.5: PTAB_*
 };
 
 static SandboxState gSandbox;
+
+// ---- PvZ 1.5 tabs (Danny): Zombies / Hazards on the bottom bar, Plants / Upgrades / Items on the seed bank ----
+enum { ZTAB_ZOMBIES, ZTAB_HAZARDS, NUM_ZOMBIE_TABS };
+enum { PTAB_PLANTS, PTAB_UPGRADES, PTAB_ITEMS, NUM_PLANT_TABS };
+static const char* kZombieTabNames[NUM_ZOMBIE_TABS] = { "ZOMBIES", "HAZARDS" };
+static const char* kPlantTabNames[NUM_PLANT_TABS] = { "PLANTS", "UPGRADES", "ITEMS" };
+static const int ITEM_ENTRY = 1000;   // seed bank entries at or past this are objects (ITEM_ENTRY + OBJ_RAKE...)
+static const int TAB_W = 84, TAB_H = 19;
+
+static std::vector<int> ZombieBarEntries(int theTab)
+{
+    std::vector<int> aList;
+    if (theTab == ZTAB_HAZARDS)
+    {
+        for (int i = OBJ_DINO_RAPTOR; i <= OBJ_DINO_LAST; i++)
+            aList.push_back(i);
+        aList.push_back(static_cast<int>(ZombieType::ZOMBIE_BUNGEE));
+        for (int aObj : { OBJ_AMBUSH, OBJ_GRAVESTONE, OBJ_CAMPER_VAN, OBJ_FIREBALL, OBJ_ICEBALL, OBJ_LADDER })
+            aList.push_back(aObj);
+        return aList;
+    }
+    for (int i = 0; i < static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES); i++)
+    {
+        if (i != static_cast<int>(ZombieType::ZOMBIE_BUNGEE))
+            aList.push_back(i);
+    }
+    for (int i = OBJ_CLOAK_ZOMBIE; i <= OBJ_DARK_DRAGON; i++)
+        aList.push_back(i);
+    return aList;
+}
+
+static bool IsUpgradeEntry(SeedType theSeed)
+{
+    return Plant::IsUpgrade(theSeed) || theSeed == SeedType::SEED_MEGA_GATLING || theSeed == SeedType::SEED_MEGA_DOOM ||
+        theSeed == SeedType::SEED_MEGA_THREEPEATER;
+}
+
+static std::vector<int> PlantBankEntries(int theTab)
+{
+    std::vector<int> aList;
+    if (theTab == PTAB_ITEMS)
+    {
+        for (int aObj = OBJ_RAKE; aObj < OBJ_RAKE + SANDBOX_NUM_EXTRAS; aObj++)
+            aList.push_back(ITEM_ENTRY + aObj);
+        return aList;
+    }
+    for (int i = 0; i < SANDBOX_NUM_REAL_PLANTS; i++)
+    {
+        if (IsUpgradeEntry(SandboxPlantAt(i)) == (theTab == PTAB_UPGRADES))
+            aList.push_back(i);
+    }
+    return aList;
+}
+
+static Rect ZombieTabRect(int theTab)
+{
+    return Rect(SLOTS_X + theTab * (TAB_W + 2), BAR_Y - TAB_H - 1, TAB_W, TAB_H);
+}
+
+static Rect PlantTabRect(Board* theBoard, int theTab)
+{
+    SeedBank* aBank = theBoard->mSeedBank.get();
+    return Rect(aBank->mX + 10 + theTab * (TAB_W + 2), aBank->mY + aBank->mHeight, TAB_W, TAB_H);
+}
+
+static int ZombieScrollMax()
+{
+    return std::max(0, static_cast<int>(ZombieBarEntries(gSandbox.mZombieTab).size()) - NUM_SLOTS);
+}
 
 struct SandboxBall
 {
@@ -2045,14 +2128,21 @@ void Cheats_RequestSandbox(LawnApp* theApp)
     gSandbox.mHeldZombie = -1;
 }
 
+static int PlantScrollMax(Board* theBoard)
+{
+    return std::max(0, static_cast<int>(PlantBankEntries(gSandbox.mPlantTab).size()) - theBoard->mSeedBank->mNumPackets);
+}
+
 static void FillSeedBank(Board* theBoard)
 {
-    gSandbox.mPlantScroll = std::clamp(gSandbox.mPlantScroll, 0, SANDBOX_NUM_PLANTS - theBoard->mSeedBank->mNumPackets);
+    std::vector<int> aList = PlantBankEntries(gSandbox.mPlantTab);
+    gSandbox.mPlantScroll = std::clamp(gSandbox.mPlantScroll, 0, PlantScrollMax(theBoard));
     for (int i = 0; i < theBoard->mSeedBank->mNumPackets; i++)
     {
-        int aEntry = gSandbox.mPlantScroll + i;
-        // The rake slot is an empty packet; the sandbox draws the rake on it and handles its clicks
-        theBoard->mSeedBank->mSeedPackets[i].SetPacketType(aEntry < SANDBOX_NUM_REAL_PLANTS ? SandboxPlantAt(aEntry) : SeedType::SEED_NONE, SeedType::SEED_NONE);
+        int aIndex = gSandbox.mPlantScroll + i;
+        int aEntry = aIndex < static_cast<int>(aList.size()) ? aList[aIndex] : -1;
+        // Item slots are empty packets; the sandbox draws the rake or vase on them and handles their clicks
+        theBoard->mSeedBank->mSeedPackets[i].SetPacketType(aEntry >= 0 && aEntry < ITEM_ENTRY ? SandboxPlantAt(aEntry) : SeedType::SEED_NONE, SeedType::SEED_NONE);
     }
 }
 
@@ -2062,6 +2152,7 @@ static void StartSandbox(LawnApp* theApp)
         gSandbox.mPrevEasyPlanting = theApp->mEasyPlantingCheat;
     gBalls.clear();
     gVans.clear();
+    DinoMarsh_Reset();
     gSandbox.mActive = true;
     gSandbox.mHeldZombie = -1;
     theApp->mEasyPlantingCheat = true;   // free planting, no recharge
@@ -2141,6 +2232,7 @@ void Cheats_UpdateBoard(Board* theBoard)
     if (!gSandbox.mActive)
         return;
 
+    DinoMarsh_Update(theBoard);   // PvZ 1.5: dinosaurs placed from the Hazards tab
     theBoard->mSunMoney = 9990;
     theBoard->mPlantFood.mCount = PlantFood_GetMaxSlots(theBoard->mApp);
     theBoard->mPlantFood.mGlowQueue = 0;
@@ -2440,6 +2532,7 @@ static void SpawnAmbush(Board* theBoard, int theCol, int theRow, bool theUseTogg
 
 static void ClearZombies(Board* theBoard)
 {
+    DinoMarsh_Reset();   // the dinosaurs go too
     theBoard->RemoveAllZombies();
     for (SandboxBall& aBall : gBalls)
     {
@@ -2585,7 +2678,11 @@ static void SkipWave(Board* theBoard)
 // The seed packet slot showing an extra (rake or vase), or -1 when it's scrolled out of view
 static int ExtraPacketIndex(Board* theBoard, int theObject)
 {
-    int aIndex = SANDBOX_NUM_REAL_PLANTS + (theObject - OBJ_RAKE) - gSandbox.mPlantScroll;
+    std::vector<int> aList = PlantBankEntries(gSandbox.mPlantTab);
+    auto aIt = std::find(aList.begin(), aList.end(), ITEM_ENTRY + theObject);
+    if (aIt == aList.end())
+        return -1;
+    int aIndex = static_cast<int>(aIt - aList.begin()) - gSandbox.mPlantScroll;
     return (aIndex >= 0 && aIndex < theBoard->mSeedBank->mNumPackets) ? aIndex : -1;
 }
 
@@ -2643,6 +2740,8 @@ static const char* ObjectLabel(int theObject)
     case OBJ_IMP_ATTACKER: return "ATTACK";
     case OBJ_IMP_CARRIER:  return "CARRIER";
     case OBJ_DARK_DRAGON:  return "DRAGON";
+    case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
+        return DinoMarsh_KindLabel(theObject - OBJ_DINO_RAPTOR);
     case OBJ_RAKE:       return "RAKE";
     case OBJ_VASE:       return "VASE";
     case OBJ_PLANT_VASE: return "PLANT";
@@ -2678,6 +2777,9 @@ static void DrawObjectIcon(Graphics* g, LawnApp* theApp, int theObject, float x,
         break;
     case OBJ_DARK_DRAGON:
         DrawArtFit(g, "sky_dragon", x + 2 * aS, y, 40 * aS);
+        break;
+    case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
+        DinoMarsh_DrawKindIcon(g, theObject - OBJ_DINO_RAPTOR, x, y, theSize);
         break;
     case OBJ_GRAVESTONE:
         PvzpDrawImageCelScaledF(g, IMAGE_TOMBSTONES, x + 4 * aS, y + 2 * aS, 0, 0, 0.45f * aS, 0.45f * aS);
@@ -2794,6 +2896,8 @@ static std::string BarEntryName(int theEntry)
     case OBJ_IMP_ATTACKER: return "Imp Attacker";
     case OBJ_IMP_CARRIER:  return "Imp Carrier";
     case OBJ_DARK_DRAGON:  return "Zombot Dark Dragon";
+    case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
+        return DinoMarsh_KindName(theEntry - OBJ_DINO_RAPTOR);
     case OBJ_RAKE:       return "Rake";
     case OBJ_VASE:       return "Vase (random plant or zombie inside)";
     case OBJ_PLANT_VASE: return "Plant Vase";
@@ -2910,13 +3014,28 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
         PvzpDrawString(&aG, "STATUS", aBX + ARROW_W / 2, BAR_Y + 43, aSmall, Color(220, 220, 220), DS_ALIGN_CENTER);
     }
 
+    // Tabs: Zombies / Hazards above the bar, Plants / Upgrades / Items under the seed bank
+    for (int t = 0; t < static_cast<int>(NUM_ZOMBIE_TABS) + static_cast<int>(NUM_PLANT_TABS); t++)
+    {
+        bool aPlantTab = t >= NUM_ZOMBIE_TABS;
+        int aTab = aPlantTab ? t - NUM_ZOMBIE_TABS : t;
+        Rect aRect = aPlantTab ? PlantTabRect(theBoard, aTab) : ZombieTabRect(aTab);
+        bool aOn = (aPlantTab ? gSandbox.mPlantTab : gSandbox.mZombieTab) == aTab;
+        DrawButtonBox(&aG, aRect.mX, aRect.mY, aRect.mWidth, aRect.mHeight, aOn,
+            aOn ? Color(255, 240, 120) : (aPlantTab ? Color(70, 100, 60) : Color(100, 120, 90)));
+        PvzpDrawString(&aG, aPlantTab ? kPlantTabNames[aTab] : kZombieTabNames[aTab], aRect.mX + aRect.mWidth / 2, aRect.mY + 14,
+            FONT_BRIANNETOD12, aOn ? Color(255, 240, 150) : Color(190, 190, 190), DS_ALIGN_CENTER);
+    }
+
     // Zombie slots
-    gSandbox.mZombieScroll = std::clamp(gSandbox.mZombieScroll, 0, SANDBOX_NUM_ZOMBIES - NUM_SLOTS);
+    std::vector<int> aBar = ZombieBarEntries(gSandbox.mZombieTab);
+    gSandbox.mZombieScroll = std::clamp(gSandbox.mZombieScroll, 0, ZombieScrollMax());
     for (int s = 0; s < NUM_SLOTS; s++)
     {
-        int aType = gSandbox.mZombieScroll + s;
-        if (aType >= SANDBOX_NUM_ZOMBIES)
+        int aBarIndex = gSandbox.mZombieScroll + s;
+        if (aBarIndex >= static_cast<int>(aBar.size()))
             break;
+        int aType = aBar[aBarIndex];
 
         int aSlotX = SLOTS_X + s * SLOT_W;
         bool aHeld = gSandbox.mHeldZombie == aType;
@@ -2924,7 +3043,7 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
 
         Graphics aSlotG(aG);
         aSlotG.ClipRect(aSlotX + 1, BAR_Y + 2, SLOT_W - 4, BAR_H - 6);
-        if (AirEntryLocked(aApp, aType))
+        if (EntryLocked(aApp, aType))
         {
             aSlotG.SetColor(Color(0, 0, 0, 140));
             aSlotG.FillRect(aSlotX + 1, BAR_Y + 2, SLOT_W - 4, BAR_H - 6);
@@ -3086,15 +3205,16 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
         else if (aHoverX >= SLOTS_X && aHoverX < SLOTS_X + NUM_SLOTS * SLOT_W)
         {
             int aSlot = (aHoverX - SLOTS_X) / SLOT_W;
-            int aEntry = gSandbox.mZombieScroll + aSlot;
-            if (aEntry < SANDBOX_NUM_ZOMBIES)
+            int aBarIndex = gSandbox.mZombieScroll + aSlot;
+            if (aBarIndex < static_cast<int>(aBar.size()))
             {
+                int aEntry = aBar[aBarIndex];
                 bool aIsZombie = aEntry < static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES) || aEntry == OBJ_AMBUSH ||
                     (IsAirEntry(aEntry) && aEntry != OBJ_DARK_DRAGON);
                 std::string aNote = aIsZombie && aEntry != ZombieType::ZOMBIE_BOSS ? SpawnNote() : "";
-                if (AirEntryLocked(theBoard->mApp, aEntry))
+                if (EntryLocked(theBoard->mApp, aEntry))
                     DrawSandboxTooltip(g, SLOTS_X + aSlot * SLOT_W + (SLOT_W - 2) / 2, BAR_Y - 4, true, "???",
-                        aEntry == OBJ_DARK_DRAGON ? "BEAT SKY 5 TO UNLOCK" : "MEET IT IN EXTRA LEVELS TO UNLOCK");
+                        aEntry == OBJ_DARK_DRAGON ? "BEAT SKY 5 TO UNLOCK" : IsDinoEntry(aEntry) ? "SEE IT IN DINO MARSH TO UNLOCK" : "MEET IT IN EXTRA LEVELS TO UNLOCK");
                 else
                     DrawSandboxTooltip(g, SLOTS_X + aSlot * SLOT_W + (SLOT_W - 2) / 2, BAR_Y - 4, true, BarEntryName(aEntry), aNote);
             }
@@ -3234,6 +3354,42 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
 
     LawnApp* aApp = theBoard->mApp;
 
+    // PvZ 1.5 tabs
+    if (theClickCount > 0)
+    {
+        for (int t = 0; t < NUM_ZOMBIE_TABS; t++)
+        {
+            if (!ZombieTabRect(t).Contains(x, y))
+                continue;
+            if (gSandbox.mZombieTab != t)
+            {
+                gSandbox.mZombieTab = t;
+                gSandbox.mZombieScroll = 0;
+                if (gSandbox.mHeldZombie >= 0 && gSandbox.mHeldZombie < OBJ_RAKE)
+                    gSandbox.mHeldZombie = -1;
+                aApp->PlaySample(SOUND_TAP);
+            }
+            return true;
+        }
+        for (int t = 0; t < NUM_PLANT_TABS; t++)
+        {
+            if (!PlantTabRect(theBoard, t).Contains(x, y))
+                continue;
+            if (gSandbox.mPlantTab != t)
+            {
+                gSandbox.mPlantTab = t;
+                gSandbox.mPlantScroll = 0;
+                if (theBoard->mCursorObject->mCursorType == CursorType::CURSOR_TYPE_PLANT_FROM_BANK)
+                    theBoard->ClearCursor();
+                if (gSandbox.mHeldZombie >= OBJ_RAKE)
+                    gSandbox.mHeldZombie = -1;
+                FillSeedBank(theBoard);
+                aApp->PlaySample(SOUND_TAP);
+            }
+            return true;
+        }
+    }
+
     // The rake and vase packets in the seed bank
     for (int aObj = OBJ_RAKE; aObj < OBJ_RAKE + SANDBOX_NUM_EXTRAS; aObj++)
     {
@@ -3316,10 +3472,12 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
         }
         else if (x >= SLOTS_X && x < SLOTS_X + NUM_SLOTS * SLOT_W)
         {
-            int aType = gSandbox.mZombieScroll + (x - SLOTS_X) / SLOT_W;
-            if (aType < SANDBOX_NUM_ZOMBIES && AirEntryLocked(aApp, aType))
+            std::vector<int> aBar = ZombieBarEntries(gSandbox.mZombieTab);
+            int aBarIndex = gSandbox.mZombieScroll + (x - SLOTS_X) / SLOT_W;
+            int aType = aBarIndex < static_cast<int>(aBar.size()) ? aBar[aBarIndex] : -1;
+            if (aType >= 0 && EntryLocked(aApp, aType))
                 aApp->PlaySample(SOUND_BUZZER);
-            else if (aType < SANDBOX_NUM_ZOMBIES)
+            else if (aType >= 0)
             {
                 gSandbox.mHeldZombie = (gSandbox.mHeldZombie == aType) ? -1 : aType;
                 theBoard->ClearCursor();
@@ -3366,6 +3524,9 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
             SpawnAirZombie(theBoard, gSandbox.mHeldZombie, aRow, x);
             aApp->PlaySample(SOUND_PLANT);
             break;
+        case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
+            DinoMarsh_SandboxSpawn(theBoard, gSandbox.mHeldZombie - OBJ_DINO_RAPTOR, aRow, x);
+            break;
         default:
             SpawnZombie(theBoard, static_cast<ZombieType>(gSandbox.mHeldZombie), aRow, x);
             aApp->PlaySample(SOUND_PLANT);
@@ -3386,12 +3547,12 @@ void Cheats_BoardMouseWheel(Board* theBoard, int theDelta)
     int aMouseY = theBoard->mApp->mWidgetManager->mLastMouseY - theBoard->mY;
     if (aMouseY >= BAR_Y - 2)
     {
-        gSandbox.mZombieScroll = std::clamp(gSandbox.mZombieScroll + aStep, 0, SANDBOX_NUM_ZOMBIES - NUM_SLOTS);
+        gSandbox.mZombieScroll = std::clamp(gSandbox.mZombieScroll + aStep, 0, ZombieScrollMax());
     }
     else
     {
         int aOld = gSandbox.mPlantScroll;
-        gSandbox.mPlantScroll = std::clamp(gSandbox.mPlantScroll + aStep, 0, SANDBOX_NUM_PLANTS - theBoard->mSeedBank->mNumPackets);
+        gSandbox.mPlantScroll = std::clamp(gSandbox.mPlantScroll + aStep, 0, PlantScrollMax(theBoard));
         if (aOld != gSandbox.mPlantScroll)
         {
             if (theBoard->mCursorObject->mCursorType == CursorType::CURSOR_TYPE_PLANT_FROM_BANK)

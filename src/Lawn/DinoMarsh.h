@@ -29,3 +29,13 @@ void    DinoMarsh_Update(Board* theBoard);
 bool    DinoMarsh_DrawBackdrop(Board* theBoard, Sexy::Graphics* g);   // the marsh picture and the dinosaurs on the ground
 void    DinoMarsh_DrawOverlay(Board* theBoard, Sexy::Graphics* g);    // flying Pterodactyls
 void    DinoMarsh_DrawIcon(Sexy::Graphics* g, int x, int y);          // More menu card
+void    DinoMarsh_DrawGround(Board* theBoard, Sexy::Graphics* g);     // dinosaurs on other maps (Sandbox)
+
+// Sandbox: the Hazards tab has one entry per dinosaur, unlocked once you've seen it in Dino Marsh
+constexpr int DINO_NUM_KINDS = 5;                 // Raptor, Stegosaurus, Pterodactyl, T-Rex, Ankylosaurus
+class LawnApp;
+bool        DinoMarsh_Seen(LawnApp* theApp, int theKind);
+const char* DinoMarsh_KindName(int theKind);
+const char* DinoMarsh_KindLabel(int theKind);
+void        DinoMarsh_SandboxSpawn(Board* theBoard, int theKind, int theRow, int theX);
+void        DinoMarsh_DrawKindIcon(Sexy::Graphics* g, int theKind, float x, float y, float theSize);

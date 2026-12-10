@@ -5985,6 +5985,7 @@ void Board::DrawBackdrop(Graphics* g)
 	if (SkyCity_DrawBackdrop(this, g) || DinoMarsh_DrawBackdrop(this, g))   // PvZ 1.5 Sky City / Dino Marsh pictures
 	{
 		mChallenge->DrawBackdrop(g);
+		DinoMarsh_DrawGround(this, g);   // PvZ 1.5: Sandbox dinosaurs
 		return;
 	}
 	Image* aBgImage = nullptr;
@@ -6055,6 +6056,7 @@ void Board::DrawBackdrop(Graphics* g)
 		aClipG.SetColorizeImages(false);
 	}
 	mChallenge->DrawBackdrop(g);
+	DinoMarsh_DrawGround(this, g);   // PvZ 1.5: Sandbox dinosaurs
 	if (mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO && StageHasGraveStones())
 	{
 		g->DrawImage(Sexy::IMAGE_NIGHT_GRAVE_GRAPHIC, 1092, 40);
