@@ -40,4 +40,19 @@ int             MegaGatling_Count(Board* theBoard);
 void            MegaGatling_TintHelmet(Reanimation* theReanim);
 extern bool     gMegaGatlingTintCachedFrame;                           // ReanimationLawn: tint the helmet in packet pictures
 
+// =====================================================================================
+//  PvZ 1.5: Mega Threepeater (Danny's idea and picture)
+//  Bought in the shop once every Extra Level is beaten, like the Mega Gatling. A Threepeater
+//  whose top head shoots peas that knock zombies back, middle head shoots snow peas and
+//  bottom head shoots fire peas. On the board it is a SEED_THREEPEATER with mMegaFusion set
+//  to SEED_MEGA_THREEPEATER (so old saves still load). It's drawn with Danny's picture; the
+//  Threepeater heads still run underneath to time the shots.
+// =====================================================================================
+bool            MegaThreepeater_Is(Plant* thePlant);
+void            MegaThreepeater_Setup(Plant* thePlant);
+ProjectileType  MegaThreepeater_ProjectileType(Plant* thePlant, ProjectileType theType, int theRow);
+void            MegaThreepeater_OnFire(Plant* thePlant, Projectile* theProjectile, int theRow);
+bool            MegaThreepeater_DrawArt(Plant* thePlant, Sexy::Graphics* g, float theX, float theY);
+bool            MegaThreepeater_DrawPicture(Sexy::Graphics* g, float theX, float theY);   // seed packet
+
 #endif

@@ -1438,6 +1438,7 @@ const char* PlantFood_AlmanacText(SeedType theSeedType)
     case SeedType::SEED_SPINAPPLE:      return "armor that doubles its health";
     case SeedType::SEED_MOON_BEAN:      return "a moonburst that hits hard and drops sun";
     case SeedType::SEED_MEGA_DOOM:      return "grows him to full size at once";
+    case SeedType::SEED_MEGA_THREEPEATER: return "rapid-fires in three lanes";
     default:                            return nullptr;
     }
 }

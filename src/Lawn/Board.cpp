@@ -2117,10 +2117,15 @@ Plant* Board::AddPlant(int theGridX, int theGridY, SeedType theSeedType, SeedTyp
 	bool aMegaGatling = theSeedType == SeedType::SEED_MEGA_GATLING;
 	if (aMegaGatling)
 		theSeedType = SeedType::SEED_GATLINGPEA;  // PvZ 1.5: a Mega Gatling Pea is a Gatling Pea with a black helmet
+	bool aMegaThreepeater = theSeedType == SeedType::SEED_MEGA_THREEPEATER;
+	if (aMegaThreepeater)
+		theSeedType = SeedType::SEED_THREEPEATER;  // PvZ 1.5: a Mega Threepeater is a Threepeater with colored peas
 	Plant* aPlant = NewPlant(theGridX, theGridY, theSeedType, theImitaterType);
 	aPlant->mSkyPot = aSkyPot;
 	if (aMegaGatling)
 		MegaGatling_Setup(aPlant);
+	if (aMegaThreepeater)
+		MegaThreepeater_Setup(aPlant);
 	DoPlantingEffects(theGridX, theGridY, aPlant);
 	mChallenge->PlantAdded(aPlant);
 

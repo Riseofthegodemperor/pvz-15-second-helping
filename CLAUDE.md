@@ -80,7 +80,7 @@ That setup isn't needed on Windows.
 | `src/Lawn/Families.*` | PvZ2 plant families and the 12 Power Mints, the two-page seed chooser, and the **new plants' names, shop items, Crazy Dave text and Almanac text**. |
 | `src/Lawn/Cheats.*` | Options > Cheats: Full Unlock (clones the save) and Sandbox (zombie bar, spawn toggles, map cycling). The More menu challenges (Friendly Fire, Ambush, Rebellion, Sleep Deprived, Giga Gathering, Inflation, Good Choice, Endangered, Mirror), Sky City, and the Extra Levels (`gExtraLevels`). `gChallenge` holds per-board challenge state and is reset by `ResetChallengeBoardState()`. |
 | `src/Lawn/SkyCity.cpp` | Everything in the sky: jetpacks and falling, Cloak Zombies, Imp Attackers, Imp Carriers and their parachuting imps, the Dark Dragon boss, the Sky 5 storm. |
-| `src/Lawn/MegaGatling.*` | The Mega Gatling Pea and its fusions. |
+| `src/Lawn/MegaGatling.*` | The Mega Gatling Pea and its fusions, and the Mega Threepeater. |
 | `src/Lawn/MegaDoom.*` | The Mega Doom-shroom: growth stages, explosion, lava tiles. |
 | `src/Lawn/ModArt.*`, `ModArtData.h` | Bubba's art (above). |
 | `src/ConstEnums.h` | New `SeedType`s and `StoreItem`s. |
@@ -100,12 +100,13 @@ That setup isn't needed on Windows.
 | 71 | Air zombies met, bit flags: 1 Cloak, 2 Imp Attacker, 4 Imp Carrier, 8 Dark Dragon (beat Sky 5). These unlock them in Sandbox. |
 | 72 | Mega Gatling Pea (bought in the shop) |
 | 73 | Mega Doom-shroom (bought in the shop) |
+| 74 | Mega Threepeater (bought in the shop) |
 
 Full Unlock (`Cheats_DoFullUnlock`) has to set every new slot. Add new ones there.
 
 ### New plants (SeedType order after `SEED_HURRIKALE`)
 
-`SKYSHOOTER, SPINAPPLE, MOON_BEAN, SKY_POT, MEGA_GATLING, MEGA_DOOM`, then `NUM_SEEDS_IN_CHOOSER = 70`.
+`SKYSHOOTER, SPINAPPLE, MOON_BEAN, SKY_POT, MEGA_GATLING, MEGA_DOOM, MEGA_THREEPEATER`, then `NUM_SEEDS_IN_CHOOSER = 71`.
 The plant definition array in `Plant.cpp` **must follow the enum order**.
 
 - **Iceberg Lettuce, Macadamia** (a tiny untinted Wall-nut, scale 0.55), **Hurrikale** (Bubba's
@@ -120,6 +121,11 @@ The plant definition array in `Plant.cpp` **must follow the enum order**.
   eaten. Its Plant Food does 300 in the 3x3 and drops 2 suns.
 - **Sky Pot** (Sky 4). 25 sun. A Flower Pot with Bubba's leaf wings; it goes anywhere (sky, water,
   roof) and anything can sit in it. On the board it's a `SEED_FLOWERPOT` with `mSkyPot = true`.
+- **Mega Threepeater** (v1.81, shop, $30,000, after all 5 Extra Levels). 325 sun, slow recharge. Danny's
+  picture `mod-art/mega_threepeater.png` (cut from a screenshot). Top lane: peas that knock back;
+  middle: snow peas; bottom: fire peas (`ConvertToFireball`). On the board he's a `SEED_THREEPEATER`
+  with `mMegaFusion = SEED_MEGA_THREEPEATER` (converted in `Board::AddPlant`); the Threepeater heads
+  still run underneath to time the shots but aren't drawn.
 - **Mega Doom-shroom** (v1.79, shop, $30,000 like the Mega Gatling, sold once all 5 Extra Levels
   are beaten). 250 sun, nocturnal (sleeps in the day). Bubba's 5 pictures `mod-art/mega_doom_1..5`:
   he grows one stage every 1000 ticks (`mLaunchCounter`, saved), so 40 s to full size (twice as

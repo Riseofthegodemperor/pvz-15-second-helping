@@ -283,6 +283,7 @@ constinit const PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
 	{ .mSeedType = SeedType::SEED_SKY_POT,           .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_FLOWER_POT,    .mPacketIndex = 33, .mSeedCost = 25,  .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "SKY_POT" },
 	{ .mSeedType = SeedType::SEED_MEGA_GATLING,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_GATLINGPEA,    .mPacketIndex = 5,  .mSeedCost = 250, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "MEGA_GATLING" },
 	{ .mSeedType = SeedType::SEED_MEGA_DOOM,         .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_DOOMSHROOM,    .mPacketIndex = 20, .mSeedCost = 250, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "MEGA_DOOM" },   // PvZ 1.5
+	{ .mSeedType = SeedType::SEED_MEGA_THREEPEATER,  .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_THREEPEATER,   .mPacketIndex = 12, .mSeedCost = 325, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "MEGA_THREEPEATER" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_EXPLODE_O_NUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "EXPLODE_O_NUT" },
 	{ .mSeedType = SeedType::SEED_GIANT_WALLNUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "GIANT_WALLNUT" },
 	{ .mSeedType = SeedType::SEED_SPROUT,            .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_ZENGARDEN_SPROUT, .mPacketIndex = 33, .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "SPROUT" },
@@ -459,6 +460,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 
 		break;
 	}
+	case SeedType::SEED_MEGA_THREEPEATER:   // PvZ 1.5: only in the Almanac; on the board it's a Threepeater
 	case SeedType::SEED_THREEPEATER:
 	{
 		PVZP_ASSERT(aBodyReanim);
@@ -3282,7 +3284,7 @@ Reanimation* Plant::AttachBlinkAnim(Reanimation* theReanimBody)
 			aTrackToPlay = aHit < 7 ? "anim_blink_twice" : "anim_blink_thrice";
 		}
 	}
-	else if (mSeedType == SeedType::SEED_THREEPEATER)
+	else if (mSeedType == SeedType::SEED_THREEPEATER || mSeedType == SeedType::SEED_MEGA_THREEPEATER)
 	{
 		int aHit = Rand(3);
 		if (aHit == 0)
@@ -3885,6 +3887,7 @@ float PlantFlowerPotHeightOffset(SeedType theSeedType, float theFlowerPotScale)
 	case SeedType::SEED_LEFTPEATER:
 	case SeedType::SEED_SNOWPEA:
 	case SeedType::SEED_THREEPEATER:
+	case SeedType::SEED_MEGA_THREEPEATER:
 	case SeedType::SEED_SUNFLOWER:
 	case SeedType::SEED_MARIGOLD:
 	case SeedType::SEED_CABBAGEPULT:
@@ -4427,6 +4430,10 @@ void Plant::Draw(Graphics* g)
 						mPlantHealth < mPlantMaxHealth / 2, SkyshooterIsFlying(this)))
 				{
 					// PvZ 1.5: Bubba's Spinapple art instead of the Wall-nut
+				}
+				else if (MegaThreepeater_Is(this) && MegaThreepeater_DrawArt(this, g, aOffsetX, aOffsetY))
+				{
+					// PvZ 1.5: Danny's Mega Threepeater picture
 				}
 				else if (mSeedType == SeedType::SEED_MEGA_DOOM && MegaDoom_DrawArt(this, g, aOffsetX, aOffsetY))
 				{
@@ -5131,6 +5138,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	}
 
 	aProjectileType = MegaGatling_ProjectileType(this, aProjectileType);   // PvZ 1.5: fused with a Snow Pea
+	aProjectileType = MegaThreepeater_ProjectileType(this, aProjectileType, theRow);   // PvZ 1.5: snow peas from the middle head
 	Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
 	aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
 
@@ -5230,6 +5238,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
     Cheats_OnFire(this, aProjectile);
     Family_OnFire(this, aProjectile);
     MegaGatling_OnFire(this, aProjectile, theRow, thePlantWeapon);
+    MegaThreepeater_OnFire(this, aProjectile, theRow);   // PvZ 1.5: knockback on top, fire on the bottom
 }
 
 Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
@@ -5550,6 +5559,8 @@ std::string Plant::GetToolTip(SeedType theSeedType)
 		return "Hurts zombies all around it a little,\nand gives 15 sun when it gets eaten";
 	if (theSeedType == SeedType::SEED_SKY_POT)
 		return "A Flower Pot with wings. Goes anywhere:\nopen sky, water or roof";
+	if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
+		return "Knockback peas on top, snow peas in the\nmiddle and fire peas on the bottom";
 	if (theSeedType == SeedType::SEED_MEGA_DOOM)
 		return "Grows, then blows up and leaves lava.\nShrinks back and does it again";
 	if (Family_IsMint(theSeedType))

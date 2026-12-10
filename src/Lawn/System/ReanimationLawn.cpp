@@ -263,6 +263,11 @@ std::unique_ptr<MemoryImage> ReanimatorCache::MakeCachedPlantFrame(SeedType theS
 	{
 		// PvZ 1.5: Bubba's Moon Bean on the seed packet
 	}
+	else if (theSeedType == SeedType::SEED_MEGA_THREEPEATER &&
+		MegaThreepeater_DrawPicture(&aMemoryGraphics, static_cast<float>(-aOffsetX), static_cast<float>(-aOffsetY)))
+	{
+		// PvZ 1.5: Danny's Mega Threepeater on the seed packet
+	}
 	else if (theSeedType == SeedType::SEED_MEGA_DOOM &&
 		MegaDoom_DrawStage(&aMemoryGraphics, static_cast<float>(-aOffsetX), static_cast<float>(-aOffsetY), 4))
 	{

@@ -32,6 +32,7 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_TORCHWOOD:
     case SeedType::SEED_SKYSHOOTER:
     case SeedType::SEED_MEGA_GATLING:
+    case SeedType::SEED_MEGA_THREEPEATER:
         return FAMILY_APPEASE;
     case SeedType::SEED_SUNFLOWER:
     case SeedType::SEED_TWINSUNFLOWER:
@@ -136,7 +137,7 @@ Color Family_Color(PlantFamily theFamily)
 
 bool Family_IsNewPlant(SeedType theSeedType)
 {
-    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_DOOM;
+    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_THREEPEATER;
 }
 
 const char* Family_NewPlantName(SeedType theSeedType)
@@ -159,6 +160,8 @@ const char* Family_NewPlantName(SeedType theSeedType)
         return "Mega Gatling Pea";
     if (theSeedType == SeedType::SEED_MEGA_DOOM)
         return "Mega Doom-shroom";
+    if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
+        return "Mega Threepeater";
     if (Family_IsMint(theSeedType))
         return Family_Name(Family_OfMint(theSeedType));
     return nullptr;
@@ -184,6 +187,8 @@ StoreItem Family_StoreItemForSeed(SeedType theSeedType)
         return StoreItem::STORE_ITEM_PLANT_MEGA_GATLING;
     if (theSeedType == SeedType::SEED_MEGA_DOOM)
         return StoreItem::STORE_ITEM_PLANT_MEGA_DOOM;
+    if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
+        return StoreItem::STORE_ITEM_PLANT_MEGA_THREEPEATER;
     if (Family_IsMint(theSeedType))
         return static_cast<StoreItem>(StoreItem::STORE_ITEM_MINT_APPEASE + (theSeedType - SeedType::SEED_MINT_APPEASE));
     return StoreItem::STORE_ITEM_INVALID;
@@ -201,6 +206,8 @@ SeedType Family_SeedForStoreItem(StoreItem theItem)
         return SeedType::SEED_MEGA_GATLING;
     if (theItem == StoreItem::STORE_ITEM_PLANT_MEGA_DOOM)
         return SeedType::SEED_MEGA_DOOM;
+    if (theItem == StoreItem::STORE_ITEM_PLANT_MEGA_THREEPEATER)
+        return SeedType::SEED_MEGA_THREEPEATER;
     if (theItem >= StoreItem::STORE_ITEM_MINT_APPEASE && theItem <= StoreItem::STORE_ITEM_MINT_ARMA)
         return static_cast<SeedType>(SeedType::SEED_MINT_APPEASE + (theItem - StoreItem::STORE_ITEM_MINT_APPEASE));
     return SeedType::SEED_NONE;
@@ -221,6 +228,9 @@ std::string Family_StoreDaveText(StoreItem theItem)
     if (aSeed == SeedType::SEED_MEGA_DOOM)
         return "MEGA DOOM-SHROOM! He grows and grows until he goes KABOOM, then he shrinks and does it AGAIN! "
                "He leaves LAVA behind, and Puff-shroom spores catch fire over it!";
+    if (aSeed == SeedType::SEED_MEGA_THREEPEATER)
+        return "MEGA THREEPEATER! Three heads, three kinds of peas! The top one KNOCKS zombies back, the middle one FREEZES them "
+               "and the bottom one sets them on FIRE!";
 
     static const char* kFamilyPlants[NUM_FAMILIES] = {
         "",
@@ -246,6 +256,17 @@ std::string Family_StoreDaveText(StoreItem theItem)
 
 std::string Family_AlmanacDescription(SeedType theSeedType)
 {
+    if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
+    {
+        return "Mega Threepeaters shoot a different pea from each head.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} normal, fire on the bottom lane\n"
+               "{KEYWORD}Range:{STAT} three lanes\n"
+               "{KEYWORD}Top:{STAT} peas that knock zombies back\n"
+               "{KEYWORD}Middle:{STAT} snow peas that slow zombies\n"
+               "{KEYWORD}Bottom:{STAT} fire peas that splash\n"
+               "{KEYWORD}Plant Food:{STAT} rapid-fires in three lanes\n{SHORTLINE}\n"
+               "{FLAVOR}The three heads never agree on anything. \"That's the point,\" says the middle one, shivering.";
+    }
     if (theSeedType == SeedType::SEED_MEGA_DOOM)
     {
         return "Mega Doom-shrooms grow bigger and bigger until they explode, then shrink back and start over.\n{SHORTLINE}\n"
@@ -416,7 +437,7 @@ static const std::vector<SeedType>& ChooserOrder(bool theCompact)
             aOrder.push_back(static_cast<SeedType>(i));
         if (!theCompact)
         {
-            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_DOOM; i++)
+            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_THREEPEATER; i++)
                 aOrder.push_back(static_cast<SeedType>(i));
         }
     }

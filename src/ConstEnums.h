@@ -1108,6 +1108,7 @@ enum SeedType : int32_t
 	SEED_SKY_POT,                       // a Flower Pot with wings: goes anywhere (sky, water, roof); becomes a Flower Pot
 	SEED_MEGA_GATLING,                  // shop, after all of Sky City: a black-helmet Gatling Pea planted on its own; fuses with peashooters
 	SEED_MEGA_DOOM,                     // shop, after all of Sky City: grows, explodes into lava, shrinks back and grows again
+	SEED_MEGA_THREEPEATER,              // shop, after all of Sky City: knockback peas on top, snow in the middle, fire on the bottom
 	SEED_EXPLODE_O_NUT,
 	SEED_GIANT_WALLNUT,
 	SEED_SPROUT,
@@ -1134,7 +1135,7 @@ enum SeedType : int32_t
 	SEED_ZOMBIE_DANCER,
 	SEED_ZOMBIE_GARGANTUAR,
 	SEED_ZOMBIE_IMP,
-	NUM_SEEDS_IN_CHOOSER = 70,
+	NUM_SEEDS_IN_CHOOSER = 71,
 	SEED_NONE = -1
 };
 enum ShieldType : int32_t
@@ -1204,6 +1205,7 @@ enum StoreItem : int32_t
 	// 71: which air zombies you've met (not a store item)
 	STORE_ITEM_PLANT_MEGA_GATLING = 72, // sold once every Extra Level is beaten
 	STORE_ITEM_PLANT_MEGA_DOOM = 73,    // sold once every Extra Level is beaten
+	STORE_ITEM_PLANT_MEGA_THREEPEATER = 74, // sold once every Extra Level is beaten
 	STORE_ITEM_INVALID = -1
 };
 enum StorePages : int32_t

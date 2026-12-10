@@ -9,6 +9,7 @@
 #include "../PvzpLib/PvzpFoley.h"
 #include "../Resources.h"
 #include "System/ReanimationLawn.h"
+#include "ModArt.h"
 
 void Skyshooter_DrawScarf(Sexy::Graphics* g, float theX, float theY, int theCounter);   // Plant.cpp
 #include "graphics/Graphics.h"
@@ -309,6 +310,90 @@ bool MegaGatling_Tint(Plant* thePlant, Color& theColor, Color& theAdditive)
         return false;
     theColor = Color(150, 215, 255);   // icy blue, like a Snow Pea
     theAdditive = Color(0, 35, 90);
+    return true;
+}
+
+// ---- PvZ 1.5: Mega Threepeater ---------------------------------------------------------
+
+bool MegaThreepeater_Is(Plant* thePlant)
+{
+    return thePlant && (thePlant->mSeedType == SeedType::SEED_MEGA_THREEPEATER ||
+        (thePlant->mSeedType == SeedType::SEED_THREEPEATER && thePlant->mMegaFusion == SeedType::SEED_MEGA_THREEPEATER));
+}
+
+void MegaThreepeater_Setup(Plant* thePlant)
+{
+    thePlant->mMegaFusion = SeedType::SEED_MEGA_THREEPEATER;   // marks this Threepeater as the Mega one
+}
+
+// top lane: knockback peas, middle: snow peas, bottom: fire peas
+ProjectileType MegaThreepeater_ProjectileType(Plant* thePlant, ProjectileType theType, int theRow)
+{
+    if (!MegaThreepeater_Is(thePlant) || theType != ProjectileType::PROJECTILE_PEA)
+        return theType;
+    if (theRow == thePlant->mRow)
+        return ProjectileType::PROJECTILE_SNOWPEA;
+    return theType;
+}
+
+void MegaThreepeater_OnFire(Plant* thePlant, Projectile* theProjectile, int theRow)
+{
+    if (!MegaThreepeater_Is(thePlant) || theProjectile == nullptr)
+        return;
+    if (theRow < thePlant->mRow)
+        theProjectile->mKnockback = true;
+    else if (theRow > thePlant->mRow && theProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA)
+        theProjectile->ConvertToFireball(thePlant->mPlantCol);
+    else if (theRow == thePlant->mRow && theProjectile->mProjectileType == ProjectileType::PROJECTILE_SNOWPEA)
+        thePlant->mApp->PlayFoley(FoleyType::FOLEY_SNOW_PEA_SPARKLES);
+}
+
+static const char* MEGA_THREEPEATER_ART = "mega_threepeater";
+
+bool MegaThreepeater_DrawPicture(Graphics* g, float theX, float theY)
+{
+    Image* aImage = ModArt_Get(MEGA_THREEPEATER_ART);
+    if (aImage == nullptr)
+        return false;
+    // standing on the ground in the middle of the lawn square, leaning right like the Threepeater
+    g->DrawImageF(aImage, theX + 44.0f - aImage->GetWidth() / 2.0f, theY + 84.0f - aImage->GetHeight());
+    return true;
+}
+
+bool MegaThreepeater_DrawArt(Plant* thePlant, Graphics* g, float theX, float theY)
+{
+    Image* aImage = ModArt_Get(MEGA_THREEPEATER_ART);
+    if (aImage == nullptr)
+        return false;
+
+    // a gentle sway, and a little kick back when he shoots
+    int aCounter = (thePlant->mBoard ? thePlant->mBoard->mMainCounter : thePlant->mApp->mAppCounter) + thePlant->mPlantCol * 23 + thePlant->mRow * 41;
+    float aSway = sinf(aCounter * 0.045f) * 1.5f;
+    float aKick = thePlant->mShootingCounter > 0 ? -2.0f : 0.0f;
+    float aLeft = theX + 44.0f - aImage->GetWidth() / 2.0f + aSway + aKick;
+    float aTop = theY + 84.0f - aImage->GetHeight();
+
+    Graphics aG(*g);
+    if (thePlant->mIsAsleep)
+    {
+        aG.SetColorizeImages(true);
+        aG.SetColor(Color(150, 150, 170));
+    }
+    aG.DrawImageF(aImage, aLeft, aTop);
+
+    int aFlash = 0;
+    if (thePlant->mHighlighted)
+        aFlash = 196;
+    else if (thePlant->mEatenFlashCountdown > 0)
+        aFlash = std::clamp(thePlant->mEatenFlashCountdown * 3, 0, 255);
+    if (aFlash > 0)
+    {
+        Graphics aFlashG(*g);
+        aFlashG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+        aFlashG.SetColorizeImages(true);
+        aFlashG.SetColor(Color(255, 255, 255, aFlash));
+        aFlashG.DrawImageF(aImage, aLeft, aTop);
+    }
     return true;
 }
 
