@@ -31,6 +31,7 @@
 #include "graphics/Graphics.h"
 #include "graphics/MemoryImage.h"
 #include "../MegaGatling.h"
+#include "../MegaDoom.h"
 
 void ReanimatorCache::UpdateReanimationForVariation(Reanimation* theReanim, DrawVariation theDrawVariation)
 {
@@ -261,6 +262,11 @@ std::unique_ptr<MemoryImage> ReanimatorCache::MakeCachedPlantFrame(SeedType theS
 		MoonBean_DrawArt(&aMemoryGraphics, static_cast<float>(-aOffsetX), static_cast<float>(-aOffsetY), 0))
 	{
 		// PvZ 1.5: Bubba's Moon Bean on the seed packet
+	}
+	else if (theSeedType == SeedType::SEED_MEGA_DOOM &&
+		MegaDoom_DrawStage(&aMemoryGraphics, static_cast<float>(-aOffsetX), static_cast<float>(-aOffsetY), 4))
+	{
+		// PvZ 1.5: Bubba's Mega Doom-shroom (grown up) on the seed packet
 	}
 	else if (theSeedType == SeedType::SEED_MACADAMIA)
 	{

@@ -34,6 +34,7 @@
 #include "../PvzpLib/PvzpParticle.h"
 #include "widget/WidgetManager.h"
 #include <algorithm>
+#include <cmath>
 #include "graphics/Graphics.h"
 
 using namespace Sexy;
@@ -306,6 +307,25 @@ void GridItem::DrawCrater(Graphics* g)
 	else if (fading)
 	{
 		aImage = IMAGE_CRATER_FADING;
+	}
+
+	if (mSeedType == SeedType::SEED_MEGA_DOOM)
+	{
+		// PvZ 1.5: a Mega Doom-shroom's lava: the crater, scorched dark red, glowing orange and pulsing
+		int anAlpha = mGridItemCounter < 25 ? PvzpAnimateCurve(25, 0, mGridItemCounter, 255, 0, PvzpCurves::CURVE_LINEAR) : 255;
+		Graphics aLavaG(*g);
+		aLavaG.SetColorizeImages(true);
+		aLavaG.SetColor(Color(110, 30, 10, anAlpha));
+		PvzpDrawImageCelF(&aLavaG, aImage, aXPos, aYPos, aCelCol, 0);
+		float aTime = (mBoard->mMainCounter + mGridX * 37 + mGridY * 71) * 0.05f;
+		int aGlow = 150 + static_cast<int>(70.0f * sinf(aTime));
+		aLavaG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+		aLavaG.SetColor(Color(255, 80, 0, aGlow * anAlpha / 255));
+		PvzpDrawImageCelF(&aLavaG, aImage, aXPos, aYPos, aCelCol, 0);
+		aLavaG.SetColor(Color(255, 190, 40, (aGlow / 3) * anAlpha / 255));
+		PvzpDrawImageCelF(&aLavaG, aImage, aXPos, aYPos + sinf(aTime * 1.7f), aCelCol, 0);
+		g->SetColorizeImages(false);
+		return;
 	}
 
 	PvzpDrawImageCelF(g, aImage, aXPos, aYPos, aCelCol, 0);

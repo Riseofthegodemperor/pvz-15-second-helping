@@ -7,6 +7,7 @@
 #include "GridItem.h"
 #include "PlantFood.h"
 #include "Families.h"
+#include "MegaDoom.h"   // PvZ 1.5
 #include "Challenge.h"
 #include "ZenGarden.h"
 #include "Projectile.h"
@@ -1436,6 +1437,7 @@ const char* PlantFood_AlmanacText(SeedType theSeedType)
     case SeedType::SEED_SKYSHOOTER:     return "rapid-fires peas";
     case SeedType::SEED_SPINAPPLE:      return "armor that doubles its health";
     case SeedType::SEED_MOON_BEAN:      return "a moonburst that hits hard and drops sun";
+    case SeedType::SEED_MEGA_DOOM:      return "grows him to full size at once";
     default:                            return nullptr;
     }
 }
@@ -1596,6 +1598,9 @@ bool PlantFood_Apply(Plant* thePlant, bool theFromBoost)
         break;
     case SeedType::SEED_HURRIKALE:
         thePlant->mPlantFoodPowered = true;    // blows back every lane
+        break;
+    case SeedType::SEED_MEGA_DOOM:
+        MegaDoom_GrowNow(thePlant);   // PvZ 1.5: full size at once (then he blows)
         break;
     case SeedType::SEED_MOON_BEAN:
         // PvZ 1.5: a big moonburst over the 3x3, and a little sun

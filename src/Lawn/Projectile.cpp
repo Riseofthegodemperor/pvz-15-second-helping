@@ -36,6 +36,7 @@
 #include "../PvzpLib/PvzpCommon.h"
 #include "graphics/Graphics.h"
 #include "ModArt.h"
+#include "MegaDoom.h"
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_PEA, .mImageRow = 0, .mDamage = 20 },
@@ -1043,6 +1044,20 @@ void Projectile::Update()
 	mRotation += mRotationSpeed;
 
 	UpdateMotion();
+
+	// PvZ 1.5: a Puff-shroom spore flying over a Mega Doom-shroom's lava catches fire
+	if (!mDead && mProjectileType == ProjectileType::PROJECTILE_PUFF && !mImpShot &&
+		(mMotionType == ProjectileMotion::MOTION_STRAIGHT || mMotionType == ProjectileMotion::MOTION_BACKWARDS))
+	{
+		int aGridX = mBoard->PixelToGridX(mX + 20, mY);
+		if (aGridX >= 0 && MegaDoom_IsLavaAt(mBoard, aGridX, mRow))
+		{
+			AttachmentCrossFade(mAttachmentID, "FadeOut");   // the spore's puff trail fades out...
+			AttachmentDetach(mAttachmentID);
+			ConvertToFireball(aGridX);                       // ...and it flies on as a fireball
+		}
+	}
+
 	AttachmentUpdateAndMove(mAttachmentID, mPosX, mPosY + mPosZ);
 }
 

@@ -81,6 +81,7 @@ That setup isn't needed on Windows.
 | `src/Lawn/Cheats.*` | Options > Cheats: Full Unlock (clones the save) and Sandbox (zombie bar, spawn toggles, map cycling). The More menu challenges (Friendly Fire, Ambush, Rebellion, Sleep Deprived, Giga Gathering, Inflation, Good Choice, Endangered, Mirror), Sky City, and the Extra Levels (`gExtraLevels`). `gChallenge` holds per-board challenge state and is reset by `ResetChallengeBoardState()`. |
 | `src/Lawn/SkyCity.cpp` | Everything in the sky: jetpacks and falling, Cloak Zombies, Imp Attackers, Imp Carriers and their parachuting imps, the Dark Dragon boss, the Sky 5 storm. |
 | `src/Lawn/MegaGatling.*` | The Mega Gatling Pea and its fusions. |
+| `src/Lawn/MegaDoom.*` | The Mega Doom-shroom: growth stages, explosion, lava tiles. |
 | `src/Lawn/ModArt.*`, `ModArtData.h` | Bubba's art (above). |
 | `src/ConstEnums.h` | New `SeedType`s and `StoreItem`s. |
 
@@ -98,12 +99,13 @@ That setup isn't needed on Windows.
 | 70 | Sky Pot |
 | 71 | Air zombies met, bit flags: 1 Cloak, 2 Imp Attacker, 4 Imp Carrier, 8 Dark Dragon (beat Sky 5). These unlock them in Sandbox. |
 | 72 | Mega Gatling Pea (bought in the shop) |
+| 73 | Mega Doom-shroom (bought in the shop) |
 
 Full Unlock (`Cheats_DoFullUnlock`) has to set every new slot. Add new ones there.
 
 ### New plants (SeedType order after `SEED_HURRIKALE`)
 
-`SKYSHOOTER, SPINAPPLE, MOON_BEAN, SKY_POT, MEGA_GATLING`, then `NUM_SEEDS_IN_CHOOSER = 69`.
+`SKYSHOOTER, SPINAPPLE, MOON_BEAN, SKY_POT, MEGA_GATLING, MEGA_DOOM`, then `NUM_SEEDS_IN_CHOOSER = 70`.
 The plant definition array in `Plant.cpp` **must follow the enum order**.
 
 - **Iceberg Lettuce, Macadamia** (a tiny untinted Wall-nut, scale 0.55), **Hurrikale** (Bubba's
@@ -118,6 +120,15 @@ The plant definition array in `Plant.cpp` **must follow the enum order**.
   eaten. Its Plant Food does 300 in the 3x3 and drops 2 suns.
 - **Sky Pot** (Sky 4). 25 sun. A Flower Pot with Bubba's leaf wings; it goes anywhere (sky, water,
   roof) and anything can sit in it. On the board it's a `SEED_FLOWERPOT` with `mSkyPot = true`.
+- **Mega Doom-shroom** (v1.79, shop, $30,000 like the Mega Gatling, sold once all 5 Extra Levels
+  are beaten). 250 sun, nocturnal (sleeps in the day). Bubba's 5 pictures `mod-art/mega_doom_1..5`:
+  he grows one stage every 1000 ticks (`mLaunchCounter`, saved), so 40 s to full size (twice as
+  fast with a Bombard-mint). At stage 5 he shakes for 200 ticks (`mStateCountdown`), then does a
+  Doom-shroom blast (radius 250, 3 rows) without killing plants or himself, and goes back to
+  stage 1. The blast leaves **lava**: a crater `GridItem` with `mSeedType = SEED_MEGA_DOOM` and
+  36000 ticks (6 min, a crater is 3). Only Mega Doom-shrooms can be planted on lava
+  (`Board::CanPlantAt`). Puff spores (Puff, Sea, Scaredy) flying over lava turn into fireballs
+  (`Projectile::Update`). Plant Food grows him to full size at once.
 - **Mega Gatling Pea** (shop, $30,000, the Imitater's price, sold once all 5 Extra Levels are
   beaten). Beating Sky 5 says "Something unlocked in the shop...". Same stats as a Gatling Pea
   (250 sun, slow recharge, 4 peas a burst) but planted on his own. He has a black helmet, and

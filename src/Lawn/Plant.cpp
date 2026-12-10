@@ -48,6 +48,7 @@
 #include <format>
 #include "ModArt.h"
 #include "MegaGatling.h"
+#include "MegaDoom.h"
 
 extern const float MACADAMIA_SCALE = 0.55f;
 
@@ -281,6 +282,7 @@ constinit const PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
 	{ .mSeedType = SeedType::SEED_MOON_BEAN,         .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_SUNFLOWER,     .mPacketIndex = 1,  .mSeedCost = 25,  .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "MOON_BEAN" },
 	{ .mSeedType = SeedType::SEED_SKY_POT,           .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_FLOWER_POT,    .mPacketIndex = 33, .mSeedCost = 25,  .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "SKY_POT" },
 	{ .mSeedType = SeedType::SEED_MEGA_GATLING,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_GATLINGPEA,    .mPacketIndex = 5,  .mSeedCost = 250, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "MEGA_GATLING" },
+	{ .mSeedType = SeedType::SEED_MEGA_DOOM,         .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_DOOMSHROOM,    .mPacketIndex = 20, .mSeedCost = 250, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "MEGA_DOOM" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_EXPLODE_O_NUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "EXPLODE_O_NUT" },
 	{ .mSeedType = SeedType::SEED_GIANT_WALLNUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "GIANT_WALLNUT" },
 	{ .mSeedType = SeedType::SEED_SPROUT,            .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_ZENGARDEN_SPROUT, .mPacketIndex = 33, .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "SPROUT" },
@@ -491,6 +493,9 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		break;
 	case SeedType::SEED_MOON_BEAN:
 		mLaunchCounter = MOON_BEAN_PULSE_TICKS;   // PvZ 1.5: counts down to its next moonlight pulse (Families.cpp)
+		break;
+	case SeedType::SEED_MEGA_DOOM:
+		MegaDoom_Init(this);   // PvZ 1.5: starts out small (MegaDoom.cpp)
 		break;
 	case SeedType::SEED_SPINAPPLE:
 		mPlantHealth = 4000;   // PvZ 1.5: a flying wall, as tough as a Wall-nut
@@ -2829,6 +2834,7 @@ void Plant::UpdateAbilities()
 
 	if (mSeedType == SeedType::SEED_SQUASH)                                                     UpdateSquash();
 	else if (mSeedType == SeedType::SEED_DOOMSHROOM)                                            UpdateDoomShroom();
+	else if (mSeedType == SeedType::SEED_MEGA_DOOM)                                             MegaDoom_Update(this);   // PvZ 1.5
 	else if (mSeedType == SeedType::SEED_ICESHROOM)                                             UpdateIceShroom();
 	else if (mSeedType == SeedType::SEED_CHOMPER)                                               UpdateChomper();
 	else if (mSeedType == SeedType::SEED_BLOVER)                                                UpdateBlover();
@@ -4422,6 +4428,10 @@ void Plant::Draw(Graphics* g)
 				{
 					// PvZ 1.5: Bubba's Spinapple art instead of the Wall-nut
 				}
+				else if (mSeedType == SeedType::SEED_MEGA_DOOM && MegaDoom_DrawArt(this, g, aOffsetX, aOffsetY))
+				{
+					// PvZ 1.5: Bubba's Mega Doom-shroom, at whatever stage he's grown to
+				}
 				else if (mSeedType == SeedType::SEED_HURRIKALE &&
 					Hurrikale_DrawArt(g, aOffsetX, aOffsetY, mBoard ? mBoard->mMainCounter : mApp->mAppCounter, IsOnBoard()))
 				{
@@ -5540,6 +5550,8 @@ std::string Plant::GetToolTip(SeedType theSeedType)
 		return "Hurts zombies all around it a little,\nand gives 15 sun when it gets eaten";
 	if (theSeedType == SeedType::SEED_SKY_POT)
 		return "A Flower Pot with wings. Goes anywhere:\nopen sky, water or roof";
+	if (theSeedType == SeedType::SEED_MEGA_DOOM)
+		return "Grows, then blows up and leaves lava.\nShrinks back and does it again";
 	if (Family_IsMint(theSeedType))
 		return std::string("Boosts its whole family for 20 seconds");
 
@@ -5576,6 +5588,7 @@ bool Plant::IsNocturnal(SeedType theSeedtype)
 		theSeedtype == SeedType::SEED_FUMESHROOM ||
 		theSeedtype == SeedType::SEED_HYPNOSHROOM ||
 		theSeedtype == SeedType::SEED_DOOMSHROOM ||
+		theSeedtype == SeedType::SEED_MEGA_DOOM ||   // PvZ 1.5
 		theSeedtype == SeedType::SEED_ICESHROOM ||
 		theSeedtype == SeedType::SEED_MAGNETSHROOM ||
 		theSeedtype == SeedType::SEED_SCAREDYSHROOM ||
@@ -5592,6 +5605,7 @@ bool Plant::IsFungus(SeedType theSeedtype)
 		theSeedtype == SeedType::SEED_SCAREDYSHROOM ||
 		theSeedtype == SeedType::SEED_ICESHROOM ||
 		theSeedtype == SeedType::SEED_DOOMSHROOM ||
+		theSeedtype == SeedType::SEED_MEGA_DOOM ||   // PvZ 1.5
 		theSeedtype == SeedType::SEED_SEASHROOM ||
 		theSeedtype == SeedType::SEED_MAGNETSHROOM ||
 		theSeedtype == SeedType::SEED_GLOOMSHROOM;

@@ -41,6 +41,7 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_CHERRYBOMB:
     case SeedType::SEED_POTATOMINE:
     case SeedType::SEED_DOOMSHROOM:
+    case SeedType::SEED_MEGA_DOOM:
         return FAMILY_BOMBARD;
     case SeedType::SEED_WALLNUT:
     case SeedType::SEED_TALLNUT:
@@ -135,7 +136,7 @@ Color Family_Color(PlantFamily theFamily)
 
 bool Family_IsNewPlant(SeedType theSeedType)
 {
-    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_GATLING;
+    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_DOOM;
 }
 
 const char* Family_NewPlantName(SeedType theSeedType)
@@ -156,6 +157,8 @@ const char* Family_NewPlantName(SeedType theSeedType)
         return "Sky Pot";
     if (theSeedType == SeedType::SEED_MEGA_GATLING)
         return "Mega Gatling Pea";
+    if (theSeedType == SeedType::SEED_MEGA_DOOM)
+        return "Mega Doom-shroom";
     if (Family_IsMint(theSeedType))
         return Family_Name(Family_OfMint(theSeedType));
     return nullptr;
@@ -179,6 +182,8 @@ StoreItem Family_StoreItemForSeed(SeedType theSeedType)
         return StoreItem::STORE_ITEM_PLANT_SKY_POT;      // won, not bought
     if (theSeedType == SeedType::SEED_MEGA_GATLING)
         return StoreItem::STORE_ITEM_PLANT_MEGA_GATLING;
+    if (theSeedType == SeedType::SEED_MEGA_DOOM)
+        return StoreItem::STORE_ITEM_PLANT_MEGA_DOOM;
     if (Family_IsMint(theSeedType))
         return static_cast<StoreItem>(StoreItem::STORE_ITEM_MINT_APPEASE + (theSeedType - SeedType::SEED_MINT_APPEASE));
     return StoreItem::STORE_ITEM_INVALID;
@@ -194,6 +199,8 @@ SeedType Family_SeedForStoreItem(StoreItem theItem)
         return SeedType::SEED_HURRIKALE;
     if (theItem == StoreItem::STORE_ITEM_PLANT_MEGA_GATLING)
         return SeedType::SEED_MEGA_GATLING;
+    if (theItem == StoreItem::STORE_ITEM_PLANT_MEGA_DOOM)
+        return SeedType::SEED_MEGA_DOOM;
     if (theItem >= StoreItem::STORE_ITEM_MINT_APPEASE && theItem <= StoreItem::STORE_ITEM_MINT_ARMA)
         return static_cast<SeedType>(SeedType::SEED_MINT_APPEASE + (theItem - StoreItem::STORE_ITEM_MINT_APPEASE));
     return SeedType::SEED_NONE;
@@ -211,6 +218,9 @@ std::string Family_StoreDaveText(StoreItem theItem)
     if (aSeed == SeedType::SEED_MEGA_GATLING)
         return "MEGA GATLING PEA! No Repeater needed. Sometimes he eats his OWN Plant Food! Plant a Snow Pea, Repeater, Threepeater, "
                "Split Pea, Gatling Pea or Skyshooter on him to FUSE them!";
+    if (aSeed == SeedType::SEED_MEGA_DOOM)
+        return "MEGA DOOM-SHROOM! He grows and grows until he goes KABOOM, then he shrinks and does it AGAIN! "
+               "He leaves LAVA behind, and Puff-shroom spores catch fire over it!";
 
     static const char* kFamilyPlants[NUM_FAMILIES] = {
         "",
@@ -236,6 +246,17 @@ std::string Family_StoreDaveText(StoreItem theItem)
 
 std::string Family_AlmanacDescription(SeedType theSeedType)
 {
+    if (theSeedType == SeedType::SEED_MEGA_DOOM)
+    {
+        return "Mega Doom-shrooms grow bigger and bigger until they explode, then shrink back and start over.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} massive, every 40 seconds\n"
+               "{KEYWORD}Range:{STAT} all zombies in a very large area\n"
+               "{KEYWORD}Special:{STAT} leaves lava that only Mega Doom-shrooms can be planted on\n"
+               "{KEYWORD}Special:{STAT} Puff-shroom spores catch fire over lava\n"
+               "{KEYWORD}Plant Food:{STAT} grows him to full size at once\n"
+               "{KEYWORD}Sleeps during the day\n{SHORTLINE}\n"
+               "{FLAVOR}\"I'm not angry,\" says Mega Doom-shroom. \"I'm just growing.\" Then he explodes. Then he says it again.";
+    }
     if (theSeedType == SeedType::SEED_MEGA_GATLING)
     {
         return "Mega Gatling Peas shoot four peas at a time, and fuse with other peashooters.\n{SHORTLINE}\n"
@@ -395,7 +416,7 @@ static const std::vector<SeedType>& ChooserOrder(bool theCompact)
             aOrder.push_back(static_cast<SeedType>(i));
         if (!theCompact)
         {
-            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_GATLING; i++)
+            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_DOOM; i++)
                 aOrder.push_back(static_cast<SeedType>(i));
         }
     }

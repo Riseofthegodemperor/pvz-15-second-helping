@@ -74,6 +74,7 @@
 #include "sound/SoundInstance.h"
 #include "Widget/AchievementsScreen.h"
 #include "MegaGatling.h"
+#include "MegaDoom.h"
 
 constexpr const int ZOMBIE_COUNTDOWN_FIRST_WAVE = 1800;
 constexpr const int ZOMBIE_COUNTDOWN = 2500;
@@ -2814,9 +2815,11 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	bool aHasSkyPot = aHasFlowerPot && aUnderPlant->mSkyPot;   // PvZ 1.5: anything can sit in a Sky Pot, anywhere
 	if (MegaGatling_FusionTarget(this, theGridX, theGridY, theSeedType))
 		return PlantingReason::PLANTING_OK;   // PvZ 1.5: fuses into the Mega Gatling Pea there
-	if (GetCraterAt(theGridX, theGridY))
+	if (GridItem* aCrater = GetCraterAt(theGridX, theGridY))
 	{
-		return PlantingReason::PLANTING_NOT_ON_CRATER;
+		// PvZ 1.5: a Mega Doom-shroom's lava only takes another Mega Doom-shroom
+		if (!(MegaDoom_IsLava(aCrater) && theSeedType == SeedType::SEED_MEGA_DOOM))
+			return PlantingReason::PLANTING_NOT_ON_CRATER;
 	}
 	if (GetScaryPotAt(theGridX, theGridY) || IsIceAt(theGridX, theGridY))
 	{
