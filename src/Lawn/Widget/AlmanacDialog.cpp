@@ -102,6 +102,63 @@ static Rect AlmanacArrowRect()
 {
 	return Rect(66, 34, 44, 28);   // next to the Imitater, left of the title
 }
+
+// PvZ 1.5: a description too long for its card scrolls, with a scroll bar on the right
+// (mouse wheel, or click/drag the bar). It goes back to the top when you pick another entry.
+static const int ALMANAC_SCROLL_STEP = 18;   // about one line per wheel notch
+static int gAlmanacScroll = 0;
+static int gAlmanacScrollMax = 0;            // 0 = the text fits, no bar
+static int gAlmanacScrollKey = -1;           // which entry the scroll belongs to
+static bool gAlmanacScrollDragging = false;
+static Rect gAlmanacScrollTrack;
+
+static void AlmanacScrollToMouse(int y)
+{
+	if (gAlmanacScrollMax <= 0 || gAlmanacScrollTrack.mHeight <= 0)
+		return;
+	float aFrac = static_cast<float>(y - gAlmanacScrollTrack.mY) / gAlmanacScrollTrack.mHeight;
+	gAlmanacScroll = std::clamp(static_cast<int>(aFrac * gAlmanacScrollMax + 0.5f), 0, gAlmanacScrollMax);
+}
+
+static void AlmanacDrawScrollingText(Graphics* g, const std::string& theText, const Rect& theRect, int theKey)
+{
+	if (theKey != gAlmanacScrollKey)
+	{
+		gAlmanacScrollKey = theKey;
+		gAlmanacScroll = 0;
+		gAlmanacScrollDragging = false;
+	}
+
+	const Color aInk(40, 50, 90);
+	std::string aText(PvzpStringTranslate(theText));
+	int aHeight = PvzpDrawStringWrappedHelper(g, aText, theRect, Sexy::FONT_BRIANNETOD12, aInk, DS_ALIGN_LEFT, false);
+	if (aHeight <= theRect.mHeight)
+	{
+		gAlmanacScrollMax = 0;
+		gAlmanacScroll = 0;
+		PvzpDrawStringWrappedHelper(g, aText, theRect, Sexy::FONT_BRIANNETOD12, aInk, DS_ALIGN_LEFT, true);
+		return;
+	}
+
+	// too long: narrower text to make room for the bar, clipped to the card
+	Rect aTextRect(theRect.mX, theRect.mY, theRect.mWidth - 12, theRect.mHeight);
+	aHeight = PvzpDrawStringWrappedHelper(g, aText, aTextRect, Sexy::FONT_BRIANNETOD12, aInk, DS_ALIGN_LEFT, false);
+	gAlmanacScrollMax = std::max(0, aHeight - theRect.mHeight + 6);
+	gAlmanacScroll = std::clamp(gAlmanacScroll, 0, gAlmanacScrollMax);
+
+	Graphics aClipG(*g);
+	aClipG.SetClipRect(theRect.mX - 4, theRect.mY - 2, theRect.mWidth + 4, theRect.mHeight + 4);
+	PvzpDrawStringWrappedHelper(&aClipG, aText, Rect(aTextRect.mX, aTextRect.mY - gAlmanacScroll, aTextRect.mWidth, aTextRect.mHeight),
+		Sexy::FONT_BRIANNETOD12, aInk, DS_ALIGN_LEFT, true);
+
+	gAlmanacScrollTrack = Rect(theRect.mX + theRect.mWidth - 7, theRect.mY, 6, theRect.mHeight);
+	int aThumbH = std::max(20, gAlmanacScrollTrack.mHeight * theRect.mHeight / (aHeight + 6));
+	int aThumbY = gAlmanacScrollTrack.mY + (gAlmanacScrollTrack.mHeight - aThumbH) * gAlmanacScroll / gAlmanacScrollMax;
+	g->SetColor(Color(40, 50, 90, 50));
+	g->FillRect(gAlmanacScrollTrack);
+	g->SetColor(Color(40, 50, 90, 190));
+	g->FillRect(gAlmanacScrollTrack.mX, aThumbY, gAlmanacScrollTrack.mWidth, aThumbH);
+}
 static int AlmanacPageOf(SeedType theSeedType)
 {
 	return Family_IsNewPlant(theSeedType) ? 1 : 0;
@@ -462,7 +519,7 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 		aDescriptionName = aText;
 	}
 	PvzpDrawString(g, aName, 617, 288, Sexy::FONT_DWARVENTODCRAFT18YELLOW, Color::White, DS_ALIGN_CENTER);
-	PvzpDrawStringWrapped(g, aDescriptionName, Rect(485, 309, 258, 230), Sexy::FONT_BRIANNETOD12, Color(40, 50, 90), DS_ALIGN_LEFT);
+	AlmanacDrawScrollingText(g, aDescriptionName, Rect(485, 309, 258, 207), static_cast<int>(mSelectedSeed));   // PvZ 1.5: long ones scroll
 
 	if (mSelectedSeed != SeedType::SEED_IMITATER)
 	{
@@ -666,7 +723,14 @@ void AlmanacDialog::DrawZombies(Graphics* g)
 		}
 	}
 	// todo: fix stuff that have another formatter after them, ex: "{KEYWORD}Weakness:{STAT} fume-shroom{METAL} and magnet-shroom{KEYWORD}" (magnet-shroom will show with the {KEYWORD} colors)
-	PvzpDrawStringWrapped(g, aDescription, Rect(484, mSelectedZombie == ZombieType::ZOMBIE_ZAMBONI ? 372 : 377, 258, 170), Sexy::FONT_BRIANNETOD12, Color(40, 50, 90), aAlign);
+	Rect aDescRect(484, mSelectedZombie == ZombieType::ZOMBIE_ZAMBONI ? 372 : 377, 258, 170);
+	if (aAlign == DS_ALIGN_LEFT)
+		AlmanacDrawScrollingText(g, aDescription, aDescRect, 100000 + static_cast<int>(mSelectedZombie) * 1000 + gAlmanacModZombie);   // PvZ 1.5: long ones scroll
+	else
+	{
+		gAlmanacScrollMax = 0;
+		PvzpDrawStringWrapped(g, aDescription, aDescRect, Sexy::FONT_BRIANNETOD12, Color(40, 50, 90), aAlign);
+	}
 }
 
 void AlmanacDialog::Draw(Graphics* g)
@@ -814,8 +878,23 @@ ZombieType AlmanacDialog::ZombieHitTest(int x, int y)
 	return ZombieType::ZOMBIE_INVALID;
 }
 
+void AlmanacDialog::MouseWheel(int theDelta)
+{
+	// PvZ 1.5: scroll a long description
+	if (gAlmanacScrollMax > 0 && mOpenPage != AlmanacPage::ALMANAC_PAGE_INDEX)
+		gAlmanacScroll = std::clamp(gAlmanacScroll - theDelta * ALMANAC_SCROLL_STEP, 0, gAlmanacScrollMax);
+}
+
+void AlmanacDialog::MouseDrag(int x, int y)
+{
+	LawnDialog::MouseDrag(x, y);
+	if (gAlmanacScrollDragging)
+		AlmanacScrollToMouse(y);
+}
+
 void AlmanacDialog::MouseUp([[maybe_unused]] int x, [[maybe_unused]] int y, [[maybe_unused]] int theClickCount)
 {
+	gAlmanacScrollDragging = false;
 	if (mPlantButton->IsMouseOver())		SetPage(ALMANAC_PAGE_PLANTS);
 	else if (mZombieButton->IsMouseOver())	SetPage(ALMANAC_PAGE_ZOMBIES);
 	else if (mCloseButton->IsMouseOver())	mApp->KillAlmanacDialog();
@@ -828,6 +907,18 @@ void AlmanacDialog::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
 		mApp->PlaySample(Sexy::SOUND_TAP);
 	if (mZombieButton->IsMouseOver())
 		mApp->PlaySample(Sexy::SOUND_GRAVEBUTTON);
+
+	if (mOpenPage != AlmanacPage::ALMANAC_PAGE_INDEX && gAlmanacScrollMax > 0)
+	{
+		// PvZ 1.5: click or drag the scroll bar of a long description
+		Rect aGrab(gAlmanacScrollTrack.mX - 6, gAlmanacScrollTrack.mY, gAlmanacScrollTrack.mWidth + 12, gAlmanacScrollTrack.mHeight);
+		if (aGrab.Contains(x, y))
+		{
+			gAlmanacScrollDragging = true;
+			AlmanacScrollToMouse(y);
+			return;
+		}
+	}
 
 	if (mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS && AlmanacArrowRect().Contains(x, y))
 	{

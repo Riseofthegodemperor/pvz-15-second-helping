@@ -91,6 +91,8 @@ public:
 	ZombieType					ZombieHitTest(int x, int y);
 	void						MouseUp(int x, int y, int theClickCount) override;
 	void						MouseDown(int x, int y, int theClickCount) override;
+	void						MouseDrag(int x, int y) override;    // PvZ 1.5: description scroll bar
+	void						MouseWheel(int theDelta) override;   // PvZ 1.5: description scroll bar
 	void						KeyDown(KeyCode theKey) override;
 //	virtual void				KeyChar(char theChar);
 
