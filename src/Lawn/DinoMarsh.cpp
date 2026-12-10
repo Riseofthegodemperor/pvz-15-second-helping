@@ -55,15 +55,15 @@ static Image* DinoImage(LawnApp* theApp)
 enum DinoType { DINO_RAPTOR, DINO_STEGO, DINO_PTERO, DINO_TREX, DINO_ANKY, NUM_DINO_TYPES };
 
 static const int DINO_FIRST_WAVE = 3;        // the first herd comes with wave 3...
-static const int DINO_WAVE_GAP = 4;          // ...then every 4 waves
-static const int DINO_MAX_STAY = 4500;       // 45 seconds: whoever's still here then wanders off
+static const int DINO_WAVE_GAP = 5;          // ...then every 5 waves (PvZ 1.5: was 4, Danny found the dinos too strong)
+static const int DINO_MAX_STAY = 3000;       // 30 seconds: whoever's still here then wanders off
 
 // Jurassic Marsh 1 is the easy one: the herd comes with waves 4 and 10, does less and leaves sooner
 static bool Easy() { return Cheats_JurassicLevel() == 1; }
 // Jurassic Marsh levels 2-5 (PvZ 1.5): the herd comes sooner and more often each level
 static int FirstWave() { int l = Cheats_JurassicLevel(); return Easy() ? 4 : l >= 4 ? 2 : DINO_FIRST_WAVE; }
-static int WaveGap()   { int l = Cheats_JurassicLevel(); return Easy() ? 6 : l == 5 ? 2 : l >= 3 ? 3 : DINO_WAVE_GAP; }
-static int MaxStay()   { int l = Cheats_JurassicLevel(); return Easy() ? 3000 : l >= 4 ? 6000 : DINO_MAX_STAY; }
+static int WaveGap()   { int l = Cheats_JurassicLevel(); return Easy() ? 6 : l == 5 ? 3 : l >= 3 ? 4 : DINO_WAVE_GAP; }
+static int MaxStay()   { int l = Cheats_JurassicLevel(); return Easy() ? 2000 : l >= 4 ? 4000 : DINO_MAX_STAY; }
 static int Limit(int theNormal, int theEasy) { return Easy() ? theEasy : theNormal; }
 static const int DINO_ARRIVE_TICKS = 50;
 static const int DINO_LEAVE_TICKS = 80;
@@ -270,6 +270,11 @@ static void SpawnHerd(Board* theBoard)
     int aTypes[NUM_DINO_TYPES] = { DINO_RAPTOR, DINO_STEGO, DINO_PTERO, DINO_TREX, DINO_ANKY };
     for (int i = NUM_DINO_TYPES - 1; i > 0; i--)
         std::swap(aTypes[i], aTypes[Sexy::Rand(i + 1)]);
+    // PvZ 1.5 (Danny: too strong): only 3 dinosaurs come, in random lanes, not one in every lane
+    for (int i = static_cast<int>(aRows.size()) - 1; i > 0; i--)
+        std::swap(aRows[i], aRows[Sexy::Rand(i + 1)]);
+    if (aRows.size() > 3)
+        aRows.resize(3);
 
     for (size_t i = 0; i < aRows.size(); i++)
     {
@@ -319,8 +324,8 @@ static void UpdateRaptor(Board* theBoard, Dino& theDino)
         Launch(theBoard, aZombie, aTo, theDino.mRow, 35, 70.0f);
         theBoard->mApp->PlaySample(SOUND_BONK);
         theDino.mAction = 25;
-        theDino.mCooldown = 120;
-        if (++theDino.mDone >= Limit(5, 3))
+        theDino.mCooldown = 180;
+        if (++theDino.mDone >= Limit(3, 2))
             Leave(theDino);
         return;
     }
@@ -360,8 +365,8 @@ static void UpdateStego(Board* theBoard, Dino& theDino)
     }
     theBoard->mApp->PlaySample(SOUND_SWING);
     theDino.mAction = 80;
-    theDino.mCooldown = 220;
-    if (++theDino.mDone >= Limit(3, 2))
+    theDino.mCooldown = 330;
+    if (++theDino.mDone >= Limit(2, 1))
         Leave(theDino);
 }
 
@@ -384,8 +389,8 @@ static void UpdatePtero(Board* theBoard, Dino& theDino)
             return;
         }
         theDino.mCarrying = ZombieID::ZOMBIEID_NULL;
-        theDino.mCooldown = 200;
-        if (theDino.mDone >= Limit(3, 2))
+        theDino.mCooldown = 300;
+        if (theDino.mDone >= Limit(2, 1))
             Leave(theDino);
         return;
     }
@@ -479,8 +484,8 @@ static void UpdateAnky(Board* theBoard, Dino& theDino)
             Launch(theBoard, aZombie, 1, theDino.mRow, 35, 30.0f);           // nothing in the way: the 2nd column
         theBoard->mApp->PlaySample(SOUND_SWING);
         theDino.mAction = 30;
-        theDino.mCooldown = 90;
-        if (++theDino.mDone >= Limit(6, 4))
+        theDino.mCooldown = 135;
+        if (++theDino.mDone >= Limit(4, 3))
             Leave(theDino);
         return;
     }
@@ -493,7 +498,7 @@ static void UpdateAnky(Board* theBoard, Dino& theDino)
             PushTile(theBoard, aCol, theDino.mRow);
             theBoard->mApp->PlaySample(SOUND_SWING);
             theDino.mAction = 30;
-            theDino.mCooldown = 150;
+            theDino.mCooldown = 225;
             return;
         }
     }
