@@ -100,6 +100,7 @@ That setup isn't needed on Windows.
 | 69 | Moon Bean |
 | 70 | Sky Pot |
 | 71 | Air zombies met, bit flags: 1 Cloak, 2 Imp Attacker, 4 Imp Carrier, 8 Dark Dragon (beat Sky 5). Dinosaurs seen in Dino Marsh: 16 << kind (Raptor, Stego, Ptero, T-Rex, Anky). These unlock them in Sandbox. |
+| 75 | Dino Marsh beaten: opens the JURASSIC MARSH tab in Extra Levels and the Marsh map (8th) in Sandbox. |
 | 72 | Mega Gatling Pea (bought in the shop) |
 | 73 | Mega Doom-shroom (bought in the shop) |
 | 74 | Mega Threepeater (bought in the shop) |

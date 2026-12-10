@@ -136,6 +136,7 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     for (int i = STORE_ITEM_PLANT_ICEBERG_LETTUCE; i <= STORE_ITEM_PLANT_HURRIKALE; i++)
         aBuy[i] = 1;   // PvZ 1.5: Iceberg Lettuce, every Power Mint, Macadamia Nut and Hurrikale
     aBuy[65] = 1;      // PvZ 1.5: Sky City counts as beaten (Sky map and jetpacks in Sandbox)
+    aBuy[75] = 1;      // PvZ 1.5: Dino Marsh counts as beaten (Jurassic Marsh, Marsh map in Sandbox)
     aBuy[STORE_ITEM_PLANT_SKYSHOOTER] = 1;
     aBuy[67] = 5;      // PvZ 1.5: every Extra Level beaten
     aBuy[STORE_ITEM_PLANT_SPINAPPLE] = 1;
@@ -289,7 +290,13 @@ static const int REBELLION_HP = 1000;         // your health
 static const int REBELLION_ENEMY_HP = 1500;   // theirs: they get more
 static ModChallengeState gChallenge;
 
-// PvZ 1.5 Jurassic Marsh: its own page in the More menu. Its levels are Dino Marsh with mExtraLevel set.
+// PvZ 1.5 Jurassic Marsh: a tab in Extra Levels. Its levels are Dino Marsh with mExtraLevel set.
+// It opens (with the Marsh map in Sandbox) once you beat the Dino Marsh challenge.
+static const int PURCHASE_DINO_MARSH_BEATEN = 75;   // PlayerInfo::mPurchases slot
+static bool DinoMarshBeaten(LawnApp* theApp)
+{
+    return theApp && theApp->mPlayerInfo && theApp->mPlayerInfo->mPurchases[PURCHASE_DINO_MARSH_BEATEN] > 0;
+}
 static const int NUM_JURASSIC_LEVELS = 1;
 static const int JURASSIC_LEVEL = 4;       // level 1: waves and zombies like level 1-4 (10 waves, five lanes)
 static const char* kJurassicNames[NUM_JURASSIC_LEVELS] = { "First Steps" };
@@ -658,6 +665,17 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
     }
     else if (Cheats_JurassicLevel() > 0)
         aMessage = std::format("You beat Jurassic Marsh {}: {}!", Cheats_JurassicLevel(), kJurassicNames[Cheats_JurassicLevel() - 1]);
+    else if (gChallenge.mType == CHALLENGE_DINO_MARSH)
+    {
+        bool aFirst = theApp->mPlayerInfo && !DinoMarshBeaten(theApp);
+        if (aFirst)
+        {
+            theApp->mPlayerInfo->mPurchases[PURCHASE_DINO_MARSH_BEATEN] = 1;
+            theApp->mPlayerInfo->SaveDetails();
+        }
+        aMessage = aFirst ? "You beat Dino Marsh! You unlocked JURASSIC MARSH in EXTRA LEVELS, and the Marsh map in Sandbox." :
+            "You beat Dino Marsh!";
+    }
     else
         aMessage = std::format("You beat {} on level {}-{}!", ChallengeName(gChallenge.mType), (gChallenge.mLevel - 1) / 10 + 1, (gChallenge.mLevel - 1) % 10 + 1);
     theApp->KillBoard();          // challenge still active, so the real Adventure save is left alone
@@ -1372,7 +1390,8 @@ public:
     static Rect ExtraTabRect(int i) { return Rect(232 + i * 170, 108, 166, 38); }
     static constexpr int kNumExtraLevels = 5;
     static Rect ExtraLevelButton(int i) { return Rect(170, 158 + i * 60, 460, 54); }
-    int NumMainButtons() const { return SkyCityBeaten(mApp) ? 3 : 2; }
+    int NumMainButtons() const { return SkyCityBeaten(mApp) || DinoMarshBeaten(mApp) ? 3 : 2; }
+    bool ExtraTabOpen(int i) const { return i == 0 ? SkyCityBeaten(mApp) : DinoMarshBeaten(mApp); }
     static Rect JurassicLevelButton(int i) { return Rect(170, 170 + i * 60, 460, 54); }
 
     LawnApp*    mApp;
@@ -1560,13 +1579,21 @@ public:
             {
                 Rect aRect = ExtraTabRect(t);
                 bool aOn = (t == 0) == (mPage == PAGE_EXTRA);
-                DrawWoodButton(g, aRect, aOn || Over(aRect));
+                bool aOpen = ExtraTabOpen(t);
+                DrawWoodButton(g, aRect, aOn || (aOpen && Over(aRect)));
                 if (!aOn)
                 {
-                    g->SetColor(Color(0, 0, 0, 110));
+                    g->SetColor(Color(0, 0, 0, aOpen ? 110 : 160));
                     g->FillRect(aRect);
                 }
-                PvzpDrawString(g, aTabs[t], aRect.mX + aRect.mWidth / 2, aRect.mY + 26, FONT_HOUSEOFTERROR20, aOn ? aGold : Color(180, 170, 150), DS_ALIGN_CENTER);
+                PvzpDrawString(g, aOpen ? aTabs[t] : "LOCKED", aRect.mX + aRect.mWidth / 2, aRect.mY + 26, FONT_HOUSEOFTERROR20,
+                    aOn ? aGold : Color(180, 170, 150), DS_ALIGN_CENTER);
+            }
+            if (!ExtraTabOpen(0) && Over(ExtraTabRect(0)))
+                PvzpDrawString(g, "Beat Sky City in CHALLENGES to open", 400, 100, FONT_BRIANNETOD12, Color(255, 200, 160), DS_ALIGN_CENTER);
+            if (!ExtraTabOpen(1) && Over(ExtraTabRect(1)))
+                PvzpDrawString(g, "Beat Dino Marsh in CHALLENGES to open", 400, 100, FONT_BRIANNETOD12, Color(255, 200, 160), DS_ALIGN_CENTER);
+            {
             }
         }
         if (mPage == PAGE_MAIN)
@@ -1737,13 +1764,19 @@ public:
             else if (NumMainButtons() == 3 && MainButton(2).Contains(x, y))
             {
                 mApp->PlaySample(SOUND_TAP);
-                mPage = PAGE_EXTRA;
+                mPage = ExtraTabOpen(0) ? PAGE_EXTRA : PAGE_JURASSIC;
             }
         }
         else if ((mPage == PAGE_EXTRA || mPage == PAGE_JURASSIC) && (ExtraTabRect(0).Contains(x, y) || ExtraTabRect(1).Contains(x, y)))
         {
+            int aTab = ExtraTabRect(0).Contains(x, y) ? 0 : 1;
+            if (!ExtraTabOpen(aTab))
+            {
+                mApp->PlaySample(SOUND_BUZZER);
+                return;
+            }
             mApp->PlaySample(SOUND_TAP);
-            mPage = ExtraTabRect(0).Contains(x, y) ? PAGE_EXTRA : PAGE_JURASSIC;
+            mPage = aTab == 0 ? PAGE_EXTRA : PAGE_JURASSIC;
         }
         else if (mPage == PAGE_JURASSIC)
         {
@@ -1951,8 +1984,9 @@ enum SandboxObject
     OBJ_PLANT_VASE,        // leaf vase: a plant inside
     OBJ_ZOMBIE_VASE,       // zombie vase: a zombie inside
 };
-static const int SANDBOX_NUM_MAPS = 7;   // the 7th, Sky, unlocks by beating Sky City
+static const int SANDBOX_NUM_MAPS = 8;   // the 7th, Sky, unlocks by beating Sky City; the 8th, Marsh, by beating Dino Marsh
 static const int SANDBOX_SKY_MAP = 6;
+static const int SANDBOX_MARSH_MAP = 7;
 static const int PURCHASE_SKY_CITY_BEATEN = 65;   // PlayerInfo::mPurchases slot
 
 // Air zombies show in the bar as "?" until you've met them (the dragon: until you've beaten it)
@@ -2163,18 +2197,39 @@ static const BackgroundType gSandboxMaps[SANDBOX_NUM_MAPS] = {
     BackgroundType::BACKGROUND_5_ROOF,
     BackgroundType::BACKGROUND_6_BOSS,
     BackgroundType::BACKGROUND_1_DAY,   // Sky: the airship picture is drawn over a day lawn's grid
+    BackgroundType::BACKGROUND_1_DAY,   // Marsh: Danny's marsh picture over a day lawn's grid
 };
 
-static const char* gSandboxMapNames[SANDBOX_NUM_MAPS] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky" };
+static const char* gSandboxMapNames[SANDBOX_NUM_MAPS] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky", "Marsh" };
 
 static bool SkyCityBeaten(LawnApp* theApp)
 {
     return theApp->mPlayerInfo && theApp->mPlayerInfo->mPurchases[PURCHASE_SKY_CITY_BEATEN] > 0;
 }
 
-static int SandboxMapCount(LawnApp* theApp)
+static bool SandboxMapOpen(LawnApp* theApp, int theMap)
 {
-    return SkyCityBeaten(theApp) ? SANDBOX_NUM_MAPS : SANDBOX_NUM_MAPS - 1;
+    if (theMap == SANDBOX_SKY_MAP)
+        return SkyCityBeaten(theApp);
+    if (theMap == SANDBOX_MARSH_MAP)
+        return DinoMarshBeaten(theApp);
+    return true;
+}
+
+static int NextSandboxMap(LawnApp* theApp, int theMap)
+{
+    for (int i = 1; i <= SANDBOX_NUM_MAPS; i++)
+    {
+        int aMap = (theMap + i) % SANDBOX_NUM_MAPS;
+        if (SandboxMapOpen(theApp, aMap))
+            return aMap;
+    }
+    return 0;
+}
+
+bool Cheats_IsMarshMap()
+{
+    return Cheats_IsDinoMarsh() || (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_MARSH_MAP);
 }
 
 bool Cheats_IsSkyMap()
@@ -3642,7 +3697,7 @@ bool Cheats_BoardKeyDown(Board* theBoard, KeyCode theKey)
     if (aShift && theKey == KeyCode::KEYCODE_F4) { ClearZombies(theBoard);    return true; }
     if (theKey == KeyCode::KEYCODE_F5 && aShift)
     {
-        gSandbox.mMap = (gSandbox.mMap + 1) % SandboxMapCount(aApp);
+        gSandbox.mMap = NextSandboxMap(aApp, gSandbox.mMap % SANDBOX_NUM_MAPS);
         gSandbox.mPendingStart = true;   // rebuilt next frame on the new map
         return true;
     }

@@ -774,7 +774,7 @@ static int DinoAlpha(const Dino& theDino)
 
 bool DinoMarsh_DrawBackdrop(Board* theBoard, Graphics* g)
 {
-    if (!DinoMarsh_Active())
+    if (!Cheats_IsMarshMap())
         return false;
     g->SetColor(Color(40, 70, 40));
     g->FillRect(-BOARD_OFFSET, 0, 1400 + BOARD_OFFSET, 600);
@@ -799,7 +799,7 @@ bool DinoMarsh_DrawBackdrop(Board* theBoard, Graphics* g)
 
 void DinoMarsh_DrawGround(Board* theBoard, Graphics* g)
 {
-    if (DinoMarsh_Active() || !Cheats_IsSandbox() || gDinoBoard != theBoard)
+    if (Cheats_IsMarshMap() || !Cheats_IsSandbox() || gDinoBoard != theBoard)
         return;   // (the marsh draws its own with the picture)
     for (const Dino& aDino : gDinos)
     {
