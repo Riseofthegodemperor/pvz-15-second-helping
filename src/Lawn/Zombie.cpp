@@ -8102,6 +8102,7 @@ void Zombie::TakeBodyDamage(int theDamage, unsigned int theDamageFlags)
 				aBodyReanim->SetImageOverride("Boss_outerleg_foot", IMAGE_REANIM_ZOMBIE_BOSS_FOOT_DAMAGE2);
 				ApplyBossSmokeParticles(true);
 			}
+			Cheats_GreatWallBossLook(this);   // PvZ 1.5: keep the Ox-Demon King's head
 		}
 
 		if (aBodyHealthOrigin >= mBodyMaxHealth / BOSS_FLASH_HEALTH_FRACTION && mBodyHealth < mBodyMaxHealth / BOSS_FLASH_HEALTH_FRACTION)
@@ -10652,6 +10653,7 @@ void Zombie::BossDie()
 	}
 
 	mApp->mMusic->FadeOut(200);
+	Cheats_GreatWallBossDied(mBoard);   // PvZ 1.5: Great Wall 5 is won
 
 	for (Zombie* aZombie : mBoard->mZombies)
 	{
@@ -10685,6 +10687,7 @@ void Zombie::BossSetupReanim()
 	aAttachEffect->mOffset.m00 = 1.2f;
 	aAttachEffect->mOffset.m11 = 1.2f;
 	aAttachEffect->mDontDrawIfParentHidden = true;
+	Cheats_GreatWallBossLook(this);   // PvZ 1.5: the Ox-Demon King on the Great Wall
 }
 
 void Zombie::DrawBossPart(Graphics* g, BossPart theBossPart)

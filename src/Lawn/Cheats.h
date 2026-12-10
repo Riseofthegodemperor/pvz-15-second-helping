@@ -53,9 +53,23 @@ enum CheatsChallenge
     CHALLENGE_SKY_CITY,        // defend the airship: only the deck can be planted on
     CHALLENGE_SKY_STORM,       // Extra Levels: a sky world, gChallenge.mExtraLevel picks which
     CHALLENGE_DINO_MARSH,      // PvZ 1.5: Danny's marsh map, dinosaurs help the zombies (DinoMarsh.cpp)
+    CHALLENGE_GREAT_WALL,      // PvZ 1.5: the Great Wall Extra Levels (flat stone, pots everywhere), gChallenge.mExtraLevel picks which
     NUM_CHALLENGES
 };
 bool                    Cheats_IsChallenge();
+// PvZ 1.5 Great Wall (Extra Levels tab, opened from the Achievements screen's Chinese zombies)
+int                     Cheats_GreatWallLevel();                       // 1..5 on a Great Wall level, else 0
+bool                    Cheats_IsGreatWall();
+bool                    Cheats_GreatWallOpen(LawnApp* theApp);
+void                    Cheats_TravelToGreatWall(LawnApp* theApp);     // the Achievements screen button
+bool                    Cheats_DrawGreatWallBackdrop(Board* theBoard, Sexy::Graphics* g);
+void                    Cheats_GreatWallBossLook(Zombie* theBoss);     // the Ox-Demon King head on Dr. Zomboss
+void                    Cheats_GreatWallBossDied(Board* theBoard);
+void                    Cheats_SkinFlowerPot(Plant* thePlant);         // the Great Wall pot, on the wall or with the skin on
+bool                    Cheats_PotSkinUnlocked(LawnApp* theApp);
+bool                    Cheats_PotSkinOn(LawnApp* theApp);
+void                    Cheats_TogglePotSkin(LawnApp* theApp);
+int                     Cheats_PotSkinHint(LawnApp* theApp, bool theMark, int theHint);   // 1: look at the Flower Pot, 2: the arrow
 int                     Cheats_ChallengeLevel();                       // adventure level being played, or 0
 bool                    Cheats_RestartChallenge(LawnApp* theApp, GameMode theGameMode);   // PreNewGame hook
 bool                    Cheats_FinishChallenge(LawnApp* theApp);       // CheckForGameEnd hook

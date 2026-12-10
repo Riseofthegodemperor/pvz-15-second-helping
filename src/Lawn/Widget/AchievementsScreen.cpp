@@ -20,6 +20,8 @@
  */
 
 #include "AchievementsScreen.h"
+#include "../Cheats.h"   // PvZ 1.5
+#include "../../PvzpLib/PvzpCommon.h"
 #include "../Board.h"
 #include "GameButton.h"
 #include "GameSelector.h"
@@ -121,6 +123,18 @@ void AchievementsWidget::Draw(Graphics* g) {
 	g->DrawImage(IMAGE_ACHEESEMENTS_ZUMA, 0, 11250);
 
 	g->DrawImage(IMAGE_ACHEESEMENTS_CHINA, 0, mHeight - IMAGE_ACHEESEMENTS_CHINA->mHeight - /*50*/ 650);
+	{
+		// PvZ 1.5: the way to the Great Wall
+		Rect aRect = GreatWallButtonRect();
+		bool aOver = aRect.Contains(mWidgetManager->mLastMouseX - mX, mWidgetManager->mLastMouseY - mY);
+		g->SetColor(Color(60, 35, 15));
+		g->FillRect(aRect.mX - 3, aRect.mY - 3, aRect.mWidth + 6, aRect.mHeight + 6);
+		g->SetColor(aOver ? Color(200, 60, 40) : Color(165, 35, 25));
+		g->FillRect(aRect);
+		g->SetColor(Color(240, 200, 80));
+		g->DrawRect(aRect.mX + 3, aRect.mY + 3, aRect.mWidth - 7, aRect.mHeight - 7);
+		PvzpDrawString(g, "TRAVEL TO GREAT WALL", aRect.mX + aRect.mWidth / 2, aRect.mY + 29, FONT_HOUSEOFTERROR16, Color(255, 225, 120), DS_ALIGN_CENTER);
+	}
 
 	if (aBackButtonRect.Contains(mWidgetManager->mLastMouseX - mX, mWidgetManager->mLastMouseY - mY))
 		g->DrawImage(IMAGE_ACHEESEMENTS_BACK_HIGHLIGHT, 128, 55);
@@ -189,9 +203,19 @@ void AchievementsWidget::KeyDown(KeyCode theKey) {
 	}
 }
 
+Rect AchievementsWidget::GreatWallButtonRect() const {
+	int aChinaY = mHeight - IMAGE_ACHEESEMENTS_CHINA->mHeight - 650;
+	return Rect(290, aChinaY + 150, 220, 44);   // between the Chinese zombies
+}
+
 void AchievementsWidget::MouseDown(int x, int y, [[maybe_unused]] int theClickCount) {
 	if (aBackButtonRect.Contains(x, y))
 		mApp->PlaySample(SOUND_GRAVEBUTTON);
+
+	if (GreatWallButtonRect().Contains(x, y)) {
+		mApp->PlaySample(SOUND_GRAVEBUTTON);
+		Cheats_TravelToGreatWall(mApp);   // PvZ 1.5
+	}
 
 	if (mMoreRockRect.Contains(x, y))
 		mApp->PlaySample(SOUND_GRAVEBUTTON);

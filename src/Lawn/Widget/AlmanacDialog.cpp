@@ -102,6 +102,11 @@ static Rect AlmanacArrowRect()
 {
 	return Rect(66, 34, 44, 28);   // next to the Imitater, left of the title
 }
+// PvZ 1.5: swaps the Flower Pot between normal and its Great Wall skin
+static Rect AlmanacSkinArrowRect()
+{
+	return Rect(674, 112, 66, 28);
+}
 
 // PvZ 1.5: a description too long for its card scrolls, with a scroll bar on the right
 // (mouse wheel, or click/drag the bar). It goes back to the top when you pick another entry.
@@ -352,6 +357,11 @@ void AlmanacDialog::ShowZombie(ZombieType theZombieType)
 
 void AlmanacDialog::Update()
 {
+	if (Cheats_PotSkinHint(mApp, true, 1))
+	{
+		// PvZ 1.5: first time in the Almanac after winning the Great Wall pot
+		mApp->DoDialog(20104, true, "NEW SKIN!", "Look at the Flower Pot!", "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
+	}
 	mCloseButton->Update();
 	mIndexButton->Update();
 	mPlantButton->Update();
@@ -491,6 +501,21 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 		Graphics aPlantGraphics = Graphics(*g);
 		mPlant->BeginDraw(&aPlantGraphics);
 		mPlant->Draw(&aPlantGraphics);
+	}
+
+	if (mSelectedSeed == SeedType::SEED_FLOWERPOT && Cheats_PotSkinUnlocked(mApp))
+	{
+		// PvZ 1.5: the skin arrow
+		Rect aArrow = AlmanacSkinArrowRect();
+		bool aOver = aArrow.Contains(mApp->mWidgetManager->mLastMouseX, mApp->mWidgetManager->mLastMouseY);
+		g->SetColor(aOver ? Color(120, 95, 50) : Color(90, 70, 40));
+		g->FillRect(aArrow);
+		g->SetColor(Color(230, 200, 110));
+		g->DrawRect(aArrow.mX, aArrow.mY, aArrow.mWidth - 1, aArrow.mHeight - 1);
+		int aCY = aArrow.mY + aArrow.mHeight / 2;
+		for (int i = 0; i <= 8; i++)
+			g->FillRect(aArrow.mX + aArrow.mWidth - 16 + i, aCY - (8 - i), 1, (8 - i) * 2 + 1);
+		PvzpDrawString(g, Cheats_PotSkinOn(mApp) ? "SKIN" : "NORMAL", aArrow.mX + 25, aArrow.mY + 19, Sexy::FONT_BRIANNETOD12, Color(255, 235, 170), DS_ALIGN_CENTER);
 	}
 
 	g->DrawImage(Sexy::IMAGE_ALMANAC_PLANTCARD, 459, 86);
@@ -920,6 +945,15 @@ void AlmanacDialog::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
 		}
 	}
 
+	if (mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS && mSelectedSeed == SeedType::SEED_FLOWERPOT && Cheats_PotSkinUnlocked(mApp) &&
+		AlmanacSkinArrowRect().Contains(x, y))
+	{
+		Cheats_TogglePotSkin(mApp);   // PvZ 1.5
+		SetupPlant();
+		mApp->PlaySample(Sexy::SOUND_TAP);
+		return;
+	}
+
 	if (mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS && AlmanacArrowRect().Contains(x, y))
 	{
 		gAlmanacPlantPage = (gAlmanacPlantPage + 1) % ALMANAC_NUM_PLANT_PAGES;
@@ -933,6 +967,12 @@ void AlmanacDialog::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
 		mSelectedSeed = aSeedType;
 		SetupPlant();
 		mApp->PlaySample(Sexy::SOUND_TAP);
+	}
+	if (aSeedType == SeedType::SEED_FLOWERPOT && Cheats_PotSkinHint(mApp, true, 2))
+	{
+		// PvZ 1.5: the first look at the Flower Pot after winning its skin
+		mApp->DoDialog(20105, true, "FLOWER POT SKIN", "Click the arrow to swap from normal and skins anytime!", "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
+		return;
 	}
 	int aModKind = mOpenPage == AlmanacPage::ALMANAC_PAGE_ZOMBIES && mMouseVisible ? ModAlmanacHitTest(mApp, x, y) : 0;
 	if (aModKind != 0)

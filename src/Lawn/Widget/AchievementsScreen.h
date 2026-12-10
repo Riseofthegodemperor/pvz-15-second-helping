@@ -78,6 +78,7 @@ public:
 	void                        Draw(Graphics* g) override;
 	void                        KeyDown(KeyCode theKey) override;
 	void                        MouseDown(int x, int y, int theClickCount) override;
+	Rect                        GreatWallButtonRect() const;   // PvZ 1.5
 	void                        MouseUp(int x, int y, int theClickCount) override;
 	void						MouseWheel(int theDelta) override;
 };

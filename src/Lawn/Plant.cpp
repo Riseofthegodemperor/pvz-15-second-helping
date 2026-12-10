@@ -707,6 +707,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 			mState = PlantState::STATE_FLOWERPOT_INVULNERABLE;
 			mStateCountdown = 100;
 		}
+		Cheats_SkinFlowerPot(this);   // PvZ 1.5: the Great Wall pot
 		break;
 	case SeedType::SEED_LILYPAD:
 		if (IsInPlay())
@@ -4434,7 +4435,7 @@ void Plant::Draw(Graphics* g)
 			Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 			if (aBodyReanim)
 			{
-				if (!mApp->Is3DAccelerated() && mSeedType == SeedType::SEED_FLOWERPOT && IsOnBoard() &&
+				if (!mApp->Is3DAccelerated() && mSeedType == SeedType::SEED_FLOWERPOT && IsOnBoard() && !Cheats_IsGreatWall() && !Cheats_PotSkinOn(mApp) &&
 					aBodyReanim->mAnimRate == 0.0f && aBodyReanim->IsAnimPlaying("anim_idle"))
 				{
 					mApp->mReanimatorCache->DrawCachedPlant(g, aOffsetX, aOffsetY, mSeedType, DrawVariation::VARIATION_NORMAL);

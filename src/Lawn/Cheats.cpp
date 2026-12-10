@@ -5,6 +5,10 @@
 #include "Zombie.h"
 #include "Cheats.h"
 #include "DinoMarsh.h"
+#include "GreatWallImage.h"
+#include "graphics/GLImage.h"
+#include <fstream>
+#include <memory>
 #include "Cutscene.h"
 #include "PlantFood.h"
 #include "SeedPacket.h"
@@ -148,6 +152,8 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     aBuy[STORE_ITEM_PLANT_MEGA_DOOM] = 1;
     aBuy[STORE_ITEM_PLANT_MEGA_THREEPEATER] = 1;
     aBuy[76] = 5;      // PvZ 1.5: every Jurassic Marsh level beaten (the Primal plants)
+    aBuy[78] = 1 | 2 | 4;   // PvZ 1.5: the Great Wall open, and its Flower Pot skin (on)
+    aBuy[79] = 5;      // every Great Wall level beaten
     aBuy[STORE_ITEM_PLANT_MEGA_CHOMPER] = 1;
     aBuy[STORE_ITEM_BONUS_LAWN_MOWER] = 2;
     aBuy[STORE_ITEM_GOLD_WATERINGCAN] = 1;
@@ -318,6 +324,70 @@ static const char* kJurassicInfo[NUM_JURASSIC_LEVELS] = {
     "The herd comes every 3 waves.",
     "The herd comes from wave 2 and stays longer.",
     "BOSS: the Zombot calls a Brontosaurus to stomp your plants!" };
+// PvZ 1.5 Great Wall: a third Extra Levels tab. It opens from the Chinese zombies at the bottom of the
+// Achievements screen ("TRAVEL TO GREAT WALL"). Flat stone: everything needs a Flower Pot, but nothing is slanted.
+static const int PURCHASE_GREAT_WALL = 78;           // bits: 1 opened, 2 pot skin won, 4 skin on, 8 and 16 Almanac hints shown
+static const int PURCHASE_GREAT_WALL_BEATEN = 79;    // how many Great Wall levels are beaten (in order)
+static const uint32_t GW_OPEN = 1, GW_SKIN = 2, GW_SKIN_ON = 4, GW_HINT_ALMANAC = 8, GW_HINT_POT = 16;
+static const int NUM_GREAT_WALL_LEVELS = 5;
+static const int kGreatWallAdventure[NUM_GREAT_WALL_LEVELS] = { 4, 6, 7, 8, 9 };   // day levels: flat, no pool
+static const char* kGreatWallNames[NUM_GREAT_WALL_LEVELS] = { "The Gate", "Watchtower", "Beacon Fire", "Dragon's Spine", "Ox-Demon King" };
+static const char* kGreatWallInfo[NUM_GREAT_WALL_LEVELS] = {
+    "Plain and Conehead zombies. Bring Flower Pots!",
+    "Pole Vaulters and Buckets join in.",
+    "Newspaper and Screen Door zombies.",
+    "Footballers and Dancers storm the wall.",
+    "BOSS: Dr. Zomboss as the Ox-Demon King!" };
+static const char* kGreatWallReward[NUM_GREAT_WALL_LEVELS] = { "FLOWER POT SKIN", "", "", "", "" };
+static uint32_t GreatWallBits(LawnApp* theApp)
+{
+    return theApp && theApp->mPlayerInfo ? static_cast<uint32_t>(theApp->mPlayerInfo->mPurchases[PURCHASE_GREAT_WALL]) : 0;
+}
+static void SetGreatWallBit(LawnApp* theApp, uint32_t theBit, bool theOn)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr)
+        return;
+    uint32_t aBits = GreatWallBits(theApp);
+    uint32_t aNew = theOn ? (aBits | theBit) : (aBits & ~theBit);
+    if (aNew != aBits)
+    {
+        theApp->mPlayerInfo->mPurchases[PURCHASE_GREAT_WALL] = aNew;
+        theApp->mPlayerInfo->SaveDetails();
+    }
+}
+static int GreatWallBeaten(LawnApp* theApp)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr)
+        return 0;
+    return std::clamp(static_cast<int>(theApp->mPlayerInfo->mPurchases[PURCHASE_GREAT_WALL_BEATEN]), 0, NUM_GREAT_WALL_LEVELS);
+}
+bool Cheats_GreatWallOpen(LawnApp* theApp) { return (GreatWallBits(theApp) & GW_OPEN) != 0; }
+bool Cheats_PotSkinUnlocked(LawnApp* theApp) { return (GreatWallBits(theApp) & GW_SKIN) != 0; }
+bool Cheats_PotSkinOn(LawnApp* theApp) { return (GreatWallBits(theApp) & (GW_SKIN | GW_SKIN_ON)) == (GW_SKIN | GW_SKIN_ON); }
+void Cheats_TogglePotSkin(LawnApp* theApp)
+{
+    if (Cheats_PotSkinUnlocked(theApp))
+        SetGreatWallBit(theApp, GW_SKIN_ON, !Cheats_PotSkinOn(theApp));
+}
+int Cheats_PotSkinHint(LawnApp* theApp, bool theMark, int theHint)
+{
+    uint32_t aBit = theHint == 1 ? GW_HINT_ALMANAC : GW_HINT_POT;
+    if (!Cheats_PotSkinUnlocked(theApp) || (GreatWallBits(theApp) & aBit) != 0)
+        return 0;   // nothing to say
+    if (theMark)
+        SetGreatWallBit(theApp, aBit, true);
+    return theHint;
+}
+void Cheats_TravelToGreatWall(LawnApp* theApp)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr)
+        return;
+    bool aFirst = !Cheats_GreatWallOpen(theApp);
+    SetGreatWallBit(theApp, GW_OPEN, true);
+    theApp->DoDialog(20106, true, "THE GREAT WALL", aFirst ?
+        "You traveled to the Great Wall! Play its 5 levels in EXTRA LEVELS (in the MORE menu). Bring Flower Pots!" :
+        "The Great Wall is open in EXTRA LEVELS (in the MORE menu).", "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
+}
 static const char* kJurassicReward[NUM_JURASSIC_LEVELS] = {
     "PRIMAL SUNFLOWER", "PRIMAL PEASHOOTER", "PRIMAL POTATO MINE", "PERFUME-SHROOM", "MEGA CHOMPER (shop)" };
 // PvZ 1.5: how many Jurassic Marsh levels are beaten (you have to beat them in order)
@@ -333,6 +403,16 @@ bool Cheats_PrimalUnlocked(LawnApp* theApp, SeedType theSeedType)
     int aLevel = theSeedType == SeedType::SEED_PRIMAL_SUNFLOWER ? 1 : theSeedType == SeedType::SEED_PRIMAL_PEASHOOTER ? 2 :
         theSeedType == SeedType::SEED_PRIMAL_POTATOMINE ? 3 : theSeedType == SeedType::SEED_PERFUME_SHROOM ? 4 : 0;
     return aLevel > 0 && Cheats_JurassicBeaten(theApp) >= aLevel;
+}
+
+int Cheats_GreatWallLevel()
+{
+    return InWorld(CHALLENGE_GREAT_WALL) ? std::clamp(gChallenge.mExtraLevel, 0, NUM_GREAT_WALL_LEVELS) : 0;
+}
+
+bool Cheats_IsGreatWall()
+{
+    return Cheats_GreatWallLevel() > 0;
 }
 
 int Cheats_JurassicLevel()
@@ -356,6 +436,7 @@ static const char* ChallengeName(int theType)
     case CHALLENGE_SKY_CITY:        return "Sky City";
     case CHALLENGE_SKY_STORM:       return "Extra Level";
     case CHALLENGE_DINO_MARSH:      return "Dino Marsh";
+    case CHALLENGE_GREAT_WALL:      return "Great Wall";
     default:                        return "";
     }
 }
@@ -379,7 +460,8 @@ bool Cheats_BlocksZombieSpawning()
 {
     // Sky 5: no waves at all, every zombie comes from the dragon
     return Cheats_IsSandbox() || gChallenge.mType == CHALLENGE_REBELLION || gChallenge.mDragonDefeated || Cheats_ExtraLevel() == 5 ||
-        Cheats_JurassicLevel() == 5;   // PvZ 1.5: the Jurassic Marsh 5 Zombot calls in its own zombies
+        Cheats_JurassicLevel() == 5 ||   // PvZ 1.5: the Jurassic Marsh 5 Zombot calls in its own zombies
+        Cheats_GreatWallLevel() == 5;    // and Dr. Zomboss on Great Wall 5
 }
 
 bool Cheats_DragonDefeated()
@@ -661,6 +743,34 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
         int aLevel = std::clamp(gChallenge.mExtraLevel, 1, NUM_JURASSIC_LEVELS);
         aMessage = std::format("You beat {} on Jurassic Marsh {}: {}!", ChallengeName(gChallenge.mType), aLevel, kJurassicNames[aLevel - 1]);
     }
+    else if (gChallenge.mWorld == CHALLENGE_GREAT_WALL && gChallenge.mType != CHALLENGE_GREAT_WALL)
+    {
+        int aLevel = std::clamp(gChallenge.mExtraLevel, 1, NUM_GREAT_WALL_LEVELS);
+        aMessage = std::format("You beat {} on Great Wall {}: {}!", ChallengeName(gChallenge.mType), aLevel, kGreatWallNames[aLevel - 1]);
+    }
+    else if (Cheats_GreatWallLevel() > 0)
+    {
+        // PvZ 1.5: level 1 gives the Flower Pot skin
+        int aLevel = Cheats_GreatWallLevel();
+        const char* aName = kGreatWallNames[aLevel - 1];
+        bool aFirst = theApp->mPlayerInfo && GreatWallBeaten(theApp) < aLevel;
+        bool aSkin = aLevel == 1 && theApp->mPlayerInfo && !Cheats_PotSkinUnlocked(theApp);
+        if (aFirst)
+        {
+            theApp->mPlayerInfo->mPurchases[PURCHASE_GREAT_WALL_BEATEN] = aLevel;
+            theApp->mPlayerInfo->SaveDetails();
+        }
+        if (aSkin)
+            SetGreatWallBit(theApp, GW_SKIN | GW_SKIN_ON, true);
+        if (aSkin)
+            aMessage = "You unlocked a skin! Check out the Almanac!";
+        else if (aFirst && aLevel < NUM_GREAT_WALL_LEVELS)
+            aMessage = std::format("You beat Great Wall {}: {}! Great Wall {} is now open in EXTRA LEVELS.", aLevel, aName, aLevel + 1);
+        else if (aFirst)
+            aMessage = std::format("You beat Great Wall {}: {}! You beat the Ox-Demon King and the whole Great Wall!", aLevel, aName);
+        else
+            aMessage = std::format("You beat Great Wall {}: {} again!", aLevel, aName);
+    }
     else if (gChallenge.mType == CHALLENGE_SKY_CITY)
     {
         bool aFirst = theApp->mPlayerInfo && !SkyCityBeaten(theApp);
@@ -763,7 +873,11 @@ void Cheats_LeaveChallenge(LawnApp* theApp)
 
 void Cheats_DecorateLevelName(std::string& theLevelName)
 {
-    if (Cheats_JurassicLevel() > 0 && gChallenge.mType != CHALLENGE_DINO_MARSH)
+    if (Cheats_GreatWallLevel() > 0 && gChallenge.mType != CHALLENGE_GREAT_WALL)
+        theLevelName = std::format("{} - Great Wall {}", ChallengeName(gChallenge.mType), Cheats_GreatWallLevel());   // PvZ 1.5
+    else if (Cheats_GreatWallLevel() > 0)
+        theLevelName = std::format("Great Wall {}: {}", Cheats_GreatWallLevel(), kGreatWallNames[Cheats_GreatWallLevel() - 1]);
+    else if (Cheats_JurassicLevel() > 0 && gChallenge.mType != CHALLENGE_DINO_MARSH)
         theLevelName = std::format("{} - Jurassic Marsh {}", ChallengeName(gChallenge.mType), Cheats_JurassicLevel());   // PvZ 1.5
     else if (Cheats_ExtraLevel() > 0 && gChallenge.mType != CHALLENGE_SKY_STORM)
         theLevelName = std::format("{} - Sky {}", ChallengeName(gChallenge.mType), Cheats_ExtraLevel());
@@ -969,6 +1083,18 @@ bool Cheats_SkyZombieReachedShip(Board* theBoard, Zombie* theZombie)
 
 void Cheats_SkyPickZombies(Board* theBoard)
 {
+    if (int aWall = Cheats_GreatWallLevel())
+    {
+        // PvZ 1.5 Great Wall: each level adds a few kinds of zombie
+        std::fill(std::begin(theBoard->mZombieAllowed), std::end(theBoard->mZombieAllowed), false);
+        std::vector<ZombieType> aList = { ZombieType::ZOMBIE_NORMAL, ZombieType::ZOMBIE_FLAG, ZombieType::ZOMBIE_TRAFFIC_CONE };
+        if (aWall >= 2) { aList.push_back(ZombieType::ZOMBIE_POLEVAULTER); aList.push_back(ZombieType::ZOMBIE_PAIL); }
+        if (aWall >= 3) { aList.push_back(ZombieType::ZOMBIE_NEWSPAPER); aList.push_back(ZombieType::ZOMBIE_DOOR); }
+        if (aWall >= 4) { aList.push_back(ZombieType::ZOMBIE_FOOTBALL); aList.push_back(ZombieType::ZOMBIE_DANCER); }
+        for (ZombieType aType : aList)
+            theBoard->mZombieAllowed[aType] = true;
+        return;
+    }
     if (!Cheats_IsSkyCity())
         return;
     std::fill(std::begin(theBoard->mZombieAllowed), std::end(theBoard->mZombieAllowed), false);
@@ -1115,6 +1241,23 @@ static void UpdateChallengeBoard(Board* theBoard)
                     theBoard->DisplayAdvice("The Zombot Dinotronic Mechasaur is here! Shoot it from every lane, and watch out for the Brontosaurus's foot!",
                         MessageStyle::MESSAGE_STYLE_HINT_FAST, AdviceType::ADVICE_NONE);
                 }
+            }
+        }
+    }
+
+    // PvZ 1.5 Great Wall 5: Dr. Zomboss (as the Ox-Demon King) comes after a short setup time
+    if (Cheats_GreatWallLevel() == 5 && theBoard->mApp->mGameScene == GameScenes::SCENE_PLAYING && !gChallenge.mDragonSpawned)
+    {
+        for (Zombie* aZombie : theBoard->mZombies)
+            if (!aZombie->mDead && aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+                gChallenge.mDragonSpawned = true;   // (a loaded game already has him)
+        if (!gChallenge.mDragonSpawned && ++gChallenge.mDragonDelay >= 1000)
+        {
+            if (theBoard->AddZombieInRow(ZombieType::ZOMBIE_BOSS, 0, Zombie::ZOMBIE_WAVE_DEBUG))
+            {
+                gChallenge.mDragonSpawned = true;
+                theBoard->DisplayAdvice("The Ox-Demon King is here! Melt his fire and ice balls, and hit him when his head comes down!",
+                    MessageStyle::MESSAGE_STYLE_HINT_FAST, AdviceType::ADVICE_NONE);
             }
         }
     }
@@ -1476,13 +1619,16 @@ static const Rect kArrowRect(24, 252, 176, 46);
 class MoreMenuWidget : public Widget
 {
 public:
-    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC };
-    // Extra Levels has two tabs: the Sky levels (PAGE_EXTRA) and Jurassic Marsh (PAGE_JURASSIC)
-    static Rect ExtraTabRect(int i) { return Rect(232 + i * 170, 108, 166, 38); }
+    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC, PAGE_GREAT_WALL };
+    // Extra Levels has three tabs: the Sky levels (PAGE_EXTRA), Jurassic Marsh (PAGE_JURASSIC) and the Great Wall
+    static Rect ExtraTabRect(int i) { return Rect(146 + i * 172, 106, 168, 38); }
+    static bool IsExtraPage(int thePage) { return thePage == PAGE_EXTRA || thePage == PAGE_JURASSIC || thePage == PAGE_GREAT_WALL; }
+    static int TabPage(int i) { return i == 0 ? PAGE_EXTRA : i == 1 ? PAGE_JURASSIC : PAGE_GREAT_WALL; }
+    int FirstOpenTab() const { for (int i = 0; i < 3; i++) if (ExtraTabOpen(i)) return i; return 0; }
     static constexpr int kNumExtraLevels = 5;
     static Rect ExtraLevelButton(int i) { return Rect(170, 158 + i * 60, 460, 54); }
-    int NumMainButtons() const { return SkyCityBeaten(mApp) || DinoMarshBeaten(mApp) ? 3 : 2; }
-    bool ExtraTabOpen(int i) const { return i == 0 ? SkyCityBeaten(mApp) : DinoMarshBeaten(mApp); }
+    int NumMainButtons() const { return SkyCityBeaten(mApp) || DinoMarshBeaten(mApp) || Cheats_GreatWallOpen(mApp) ? 3 : 2; }
+    bool ExtraTabOpen(int i) const { return i == 0 ? SkyCityBeaten(mApp) : i == 1 ? DinoMarshBeaten(mApp) : Cheats_GreatWallOpen(mApp); }
     static Rect JurassicLevelButton(int i) { return Rect(150, 150 + i * 56, 500, 52); }
 
     LawnApp*    mApp;
@@ -1667,7 +1813,7 @@ public:
         {
             PvzpDrawString(g, "MORE", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
             const char* aNames[3] = { "SANDBOX", "CHALLENGES", "EXTRA LEVELS" };
-            const char* aInfo[3] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Sky City and Jurassic Marsh levels" };
+            const char* aInfo[3] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Sky City, Jurassic Marsh and Great Wall" };
             for (int i = 0; i < NumMainButtons(); i++)
             {
                 Rect aRect = MainButton(i);
@@ -1676,14 +1822,14 @@ public:
                 PvzpDrawString(g, aInfo[i], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + (NumMainButtons() == 3 ? 18 : 22), FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
             }
         }
-        if (mPage == PAGE_EXTRA || mPage == PAGE_JURASSIC)
+        if (IsExtraPage(mPage))
         {
-            // PvZ 1.5: the two Extra Levels tabs
-            const char* aTabs[2] = { "SKY CITY", "JURASSIC MARSH" };
-            for (int t = 0; t < 2; t++)
+            // PvZ 1.5: the three Extra Levels tabs
+            const char* aTabs[3] = { "SKY CITY", "JURASSIC MARSH", "GREAT WALL" };
+            for (int t = 0; t < 3; t++)
             {
                 Rect aRect = ExtraTabRect(t);
-                bool aOn = (t == 0) == (mPage == PAGE_EXTRA);
+                bool aOn = TabPage(t) == mPage;
                 bool aOpen = ExtraTabOpen(t);
                 DrawWoodButton(g, aRect, aOn || (aOpen && Over(aRect)));
                 if (!aOn)
@@ -1691,18 +1837,47 @@ public:
                     g->SetColor(Color(0, 0, 0, aOpen ? 110 : 160));
                     g->FillRect(aRect);
                 }
-                PvzpDrawString(g, aOpen ? aTabs[t] : "LOCKED", aRect.mX + aRect.mWidth / 2, aRect.mY + 26, FONT_HOUSEOFTERROR20,
+                PvzpDrawString(g, aOpen ? aTabs[t] : "LOCKED", aRect.mX + aRect.mWidth / 2, aRect.mY + 25, FONT_HOUSEOFTERROR16,
                     aOn ? aGold : Color(180, 170, 150), DS_ALIGN_CENTER);
             }
             if (!ExtraTabOpen(0) && Over(ExtraTabRect(0)))
                 PvzpDrawString(g, "Beat Sky City in CHALLENGES to open", 400, 100, FONT_BRIANNETOD12, Color(255, 200, 160), DS_ALIGN_CENTER);
             if (!ExtraTabOpen(1) && Over(ExtraTabRect(1)))
                 PvzpDrawString(g, "Beat Dino Marsh in CHALLENGES to open", 400, 100, FONT_BRIANNETOD12, Color(255, 200, 160), DS_ALIGN_CENTER);
+            if (!ExtraTabOpen(2) && Over(ExtraTabRect(2)))
+                PvzpDrawString(g, "Find the Chinese zombies in ACHIEVEMENTS to open", 400, 100, FONT_BRIANNETOD12, Color(255, 200, 160), DS_ALIGN_CENTER);
             {
             }
         }
         if (mPage == PAGE_MAIN)
         {
+        }
+        else if (mPage == PAGE_GREAT_WALL)
+        {
+            int aBeatenCount = GreatWallBeaten(mApp);
+            for (int i = 0; i < NUM_GREAT_WALL_LEVELS; i++)
+            {
+                Rect aRect = JurassicLevelButton(i);
+                bool aOpen = i <= aBeatenCount;
+                DrawWoodButton(g, aRect, aOpen && Over(aRect));
+                if (!aOpen)
+                {
+                    g->SetColor(Color(0, 0, 0, 120));
+                    g->FillRect(aRect);
+                }
+                Color aText = aOpen ? aCream : Color(150, 140, 120);
+                PvzpDrawString(g, std::format("LEVEL {}: {}", i + 1, kGreatWallNames[i]), aRect.mX + 14, aRect.mY + 22, FONT_HOUSEOFTERROR20, aText, DS_ALIGN_LEFT);
+                PvzpDrawString(g, aOpen ? kGreatWallInfo[i] : std::format("Beat level {} to open", i).c_str(), aRect.mX + 14, aRect.mY + 42, FONT_BRIANNETOD12,
+                    aOpen ? Color(255, 235, 190) : Color(170, 160, 140), DS_ALIGN_LEFT);
+                if (i < aBeatenCount)
+                    PvzpDrawString(g, "BEATEN!", aRect.mX + aRect.mWidth - 14, aRect.mY + 22, FONT_BRIANNETOD16, Color(140, 255, 120), DS_ALIGN_RIGHT);
+                else if (!aOpen)
+                    PvzpDrawString(g, "LOCKED", aRect.mX + aRect.mWidth - 14, aRect.mY + 22, FONT_BRIANNETOD16, Color(200, 120, 100), DS_ALIGN_RIGHT);
+                if (kGreatWallReward[i][0] != 0)
+                    PvzpDrawString(g, std::format("Reward: {}", kGreatWallReward[i]), aRect.mX + aRect.mWidth - 14, aRect.mY + 42, FONT_BRIANNETOD12,
+                        Color(255, 215, 90), DS_ALIGN_RIGHT);
+            }
+            PvzpDrawString(g, "Flat stone: every plant needs a Flower Pot.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
         }
         else if (mPage == PAGE_JURASSIC)
         {
@@ -1899,19 +2074,38 @@ public:
             else if (NumMainButtons() == 3 && MainButton(2).Contains(x, y))
             {
                 mApp->PlaySample(SOUND_TAP);
-                mPage = ExtraTabOpen(0) ? PAGE_EXTRA : PAGE_JURASSIC;
+                mPage = TabPage(FirstOpenTab());
             }
         }
-        else if ((mPage == PAGE_EXTRA || mPage == PAGE_JURASSIC) && (ExtraTabRect(0).Contains(x, y) || ExtraTabRect(1).Contains(x, y)))
+        else if (IsExtraPage(mPage) && (ExtraTabRect(0).Contains(x, y) || ExtraTabRect(1).Contains(x, y) || ExtraTabRect(2).Contains(x, y)))
         {
-            int aTab = ExtraTabRect(0).Contains(x, y) ? 0 : 1;
+            int aTab = ExtraTabRect(0).Contains(x, y) ? 0 : ExtraTabRect(1).Contains(x, y) ? 1 : 2;
             if (!ExtraTabOpen(aTab))
             {
                 mApp->PlaySample(SOUND_BUZZER);
                 return;
             }
             mApp->PlaySample(SOUND_TAP);
-            mPage = aTab == 0 ? PAGE_EXTRA : PAGE_JURASSIC;
+            mPage = TabPage(aTab);
+        }
+        else if (mPage == PAGE_GREAT_WALL)
+        {
+            for (int i = 0; i < NUM_GREAT_WALL_LEVELS; i++)
+            {
+                if (!JurassicLevelButton(i).Contains(x, y))
+                    continue;
+                if (i > GreatWallBeaten(mApp))
+                {
+                    mApp->PlaySample(SOUND_BUZZER);   // beat the one before first
+                    return;
+                }
+                mApp->PlaySample(SOUND_GRAVEBUTTON);
+                gChallenge.mPendingType = CHALLENGE_GREAT_WALL;
+                gChallenge.mPendingLevel = kGreatWallAdventure[i];
+                gChallenge.mPendingExtraLevel = i + 1;
+                Cheats_CloseMoreMenu(mApp);
+                return;
+            }
         }
         else if (mPage == PAGE_JURASSIC)
         {
@@ -4446,4 +4640,79 @@ bool Cheats_ApplyLoadout(SeedChooserScreen* theChooser)
         theChooser->ClickedSeedInChooser(aChosen);   // same as clicking it: the packet flies up into the bank
     }
     return true;
+}
+
+// =====================================================================================
+//  PvZ 1.5 Great Wall: the map picture, the Ox-Demon King, the Flower Pot skin
+// =====================================================================================
+
+static const int GREAT_WALL_IMAGE_X = -196;   // tools/pvz15/gen_greatwall.py: puts its first stone tile on column 0, row 0
+static const int GREAT_WALL_IMAGE_Y = -127;
+static std::unique_ptr<Image> gGreatWallImage;
+static bool gGreatWallImageTried = false;
+
+bool Cheats_DrawGreatWallBackdrop(Board* theBoard, Graphics* g)
+{
+    if (!Cheats_IsGreatWall())
+        return false;
+    if (!gGreatWallImageTried)
+    {
+        gGreatWallImageTried = true;
+        MkDir(GetAppDataPath("userdata"));
+        std::string aPath = GetAppDataPath("userdata/pvz15_greatwall.jpg");
+        {
+            std::ofstream aFile(aPath, std::ios::binary | std::ios::trunc);
+            aFile.write(reinterpret_cast<const char*>(kGreatWallJpg), static_cast<std::streamsize>(kGreatWallJpgSize));
+        }
+        InvalidateFileCache();
+        gGreatWallImage.reset(theBoard->mApp->GetImage(aPath));
+    }
+    g->SetColor(Color(200, 190, 160));
+    g->FillRect(-BOARD_OFFSET, 0, 1400 + BOARD_OFFSET, 600);
+    if (gGreatWallImage)
+        g->DrawImage(gGreatWallImage.get(), GREAT_WALL_IMAGE_X, GREAT_WALL_IMAGE_Y);
+    return true;
+}
+
+void Cheats_GreatWallBossLook(Zombie* theBoss)
+{
+    if (theBoss == nullptr || theBoss->mZombieType != ZombieType::ZOMBIE_BOSS || !Cheats_IsGreatWall())
+        return;
+    Reanimation* aBodyReanim = theBoss->mApp->ReanimationTryToGet(theBoss->mBodyReanimID);
+    Image* aHead = ModArt_Get("gw_ox_head");
+    Image* aBlank = ModArt_Get("gw_blank");
+    if (aBodyReanim == nullptr || aHead == nullptr || aBlank == nullptr)
+        return;
+    // Danny's Ox-Demon King head (horns, crown and fangs) on the Zombot, in place of its skull, jaw and cockpit
+    aBodyReanim->SetImageOverride("Boss_head", aHead);
+    aBodyReanim->SetImageOverride("Boss_jaw", aBlank);
+    aBodyReanim->SetImageOverride("Boss_innerjaw", aBlank);
+    aBodyReanim->SetImageOverride("Boss_head2", aBlank);
+    aBodyReanim->SetImageOverride("boss_antenna", aBlank);
+    aBodyReanim->SetImageOverride("boss_antenna2", aBlank);
+    if (Reanimation* aDriver = theBoss->mApp->ReanimationTryToGet(theBoss->mSpecialHeadReanimID))
+        aDriver->mColorOverride = Color(255, 255, 255, 0);   // no Dr. Zomboss in a cockpit: the Ox-Demon King is the robot
+}
+
+void Cheats_GreatWallBossDied(Board* theBoard)
+{
+    if (theBoard == nullptr || Cheats_GreatWallLevel() != 5)
+        return;
+    Cheats_SetDragonDefeated();          // no more zombies: the level ends once the last one is gone
+    theBoard->mCurrentWave = theBoard->mNumWaves;
+}
+
+void Cheats_SkinFlowerPot(Plant* thePlant)
+{
+    if (thePlant == nullptr || thePlant->mSeedType != SeedType::SEED_FLOWERPOT)
+        return;
+    if (!Cheats_IsGreatWall() && !Cheats_PotSkinOn(thePlant->mApp))
+        return;
+    Reanimation* aBodyReanim = thePlant->mApp->ReanimationTryToGet(thePlant->mBodyReanimID);
+    Image* aPot = ModArt_Get("gw_pot");
+    Image* aBlank = ModArt_Get("gw_blank");
+    if (aBodyReanim == nullptr || aPot == nullptr || aBlank == nullptr)
+        return;
+    aBodyReanim->SetImageOverride("Pot_top", aPot);       // Danny's blue and white Great Wall pot, all in one picture
+    aBodyReanim->SetImageOverride("Pot_bottom", aBlank);
 }

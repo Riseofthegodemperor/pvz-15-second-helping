@@ -2862,7 +2862,7 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	}
 	if (theSeedType == SeedType::SEED_SPIKEWEED || theSeedType == SeedType::SEED_SPIKEROCK)
 	{
-		if (aGridSquare == GridSquareType::GRIDSQUARE_POOL || StageHasRoof() || aUnderPlant)
+		if (aGridSquare == GridSquareType::GRIDSQUARE_POOL || StageHasRoof() || aUnderPlant || Cheats_IsGreatWall())   // PvZ 1.5: stone
 		{
 			return PlantingReason::PLANTING_NEEDS_GROUND;
 		}
@@ -2883,7 +2883,7 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	{
 		return (aNormalPlant || aUnderPlant || aPumpkinPlant) ? PlantingReason::PLANTING_NOT_HERE : PlantingReason::PLANTING_OK;
 	}
-	if (StageHasRoof() && !aHasFlowerPot && theSeedType != SeedType::SEED_SKYSHOOTER && theSeedType != SeedType::SEED_SPINAPPLE)
+	if ((StageHasRoof() || Cheats_IsGreatWall()) && !aHasFlowerPot && theSeedType != SeedType::SEED_SKYSHOOTER && theSeedType != SeedType::SEED_SPINAPPLE)   // PvZ 1.5: the Great Wall is stone too
 	{
 		return PlantingReason::PLANTING_NEEDS_POT;
 	}
@@ -5986,7 +5986,7 @@ void Board::DrawIce(Graphics* g, int theGridY)
 
 void Board::DrawBackdrop(Graphics* g)
 {
-	if (SkyCity_DrawBackdrop(this, g) || DinoMarsh_DrawBackdrop(this, g))   // PvZ 1.5 Sky City / Dino Marsh pictures
+	if (SkyCity_DrawBackdrop(this, g) || DinoMarsh_DrawBackdrop(this, g) || Cheats_DrawGreatWallBackdrop(this, g))   // PvZ 1.5 Sky City / Dino Marsh / Great Wall pictures
 	{
 		mChallenge->DrawBackdrop(g);
 		DinoMarsh_DrawGround(this, g);   // PvZ 1.5: Sandbox dinosaurs
@@ -9199,7 +9199,7 @@ unsigned int Board::SeedNotRecommendedForLevel(SeedType theSeedType)
 	{
 		SetBit(aNotRec, NotRecommend::NOT_RECOMMENDED_NEEDS_FOG, true);
 	}
-	if (theSeedType == SeedType::SEED_FLOWERPOT && !StageHasRoof())
+	if (theSeedType == SeedType::SEED_FLOWERPOT && !StageHasRoof() && !Cheats_IsGreatWall())
 	{
 		SetBit(aNotRec, NotRecommend::NOT_RECOMMENDED_NEEDS_ROOF, true);
 	}

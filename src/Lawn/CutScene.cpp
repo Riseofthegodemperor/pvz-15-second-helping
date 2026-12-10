@@ -20,6 +20,7 @@
  */
 
 #include "Board.h"
+#include "Cheats.h"   // PvZ 1.5
 #include "Plant.h"
 #include "Zombie.h"
 #include "GridItem.h"
@@ -1059,7 +1060,7 @@ void CutScene::AddFlowerPots()
 	{
 		aPotColumns = 8;
 	}
-	else if (mBoard->StageHasRoof())
+	else if (mBoard->StageHasRoof() || Cheats_IsGreatWall())   // PvZ 1.5: the Great Wall starts with pots too
 	{
 		aPotColumns = 3;
 	}
