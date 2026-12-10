@@ -5799,7 +5799,7 @@ void Zombie::DrawReanim(Graphics* g, const ZombieDrawPosition& theDrawPos, int t
         aExtraAdditiveColor = aEnableExtraAdditiveDraw ? ColorAdd(aPlantFoodGlow, aExtraAdditiveColor) : aPlantFoodGlow;
         aEnableExtraAdditiveDraw = true;
     }
-	if (mJurassicBully && aColorOverride.mRed == 255 && aColorOverride.mGreen == 255 && aColorOverride.mBlue == 255)
+	if (mJurassicBully && mZombieType != ZombieType::ZOMBIE_BOSS && aColorOverride.mRed == 255 && aColorOverride.mGreen == 255 && aColorOverride.mBlue == 255)
 		aColorOverride = Color(225, 170, 120, aColorOverride.mAlpha);   // PvZ 1.5: the Bully Zombie's caveman tan
 	aBodyReanim->mColorOverride = aColorOverride;
 	aBodyReanim->mExtraAdditiveColor = aExtraAdditiveColor;

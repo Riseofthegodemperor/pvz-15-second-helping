@@ -410,9 +410,10 @@ int Cheats_GreatWallLevel()
     return InWorld(CHALLENGE_GREAT_WALL) ? std::clamp(gChallenge.mExtraLevel, 0, NUM_GREAT_WALL_LEVELS) : 0;
 }
 
+static bool SandboxOnGreatWall();
 bool Cheats_IsGreatWall()
 {
-    return Cheats_GreatWallLevel() > 0;
+    return Cheats_GreatWallLevel() > 0 || SandboxOnGreatWall();   // a Great Wall level, or Sandbox on the Wall map
 }
 
 int Cheats_JurassicLevel()
@@ -2332,6 +2333,7 @@ enum SandboxObject
     OBJ_DINO_LAST = OBJ_DINO_RAPTOR + DINO_NUM_KINDS - 1,
     OBJ_BULLY,             // PvZ 1.5 Jurassic Marsh: unlocks when you first meet one
     OBJ_MECHASAUR,         // the Jurassic Marsh 5 Zombot: unlocks by beating it
+    OBJ_OX_ZOMBOSS,        // PvZ 1.5 Great Wall: Dr. Zomboss as the Ox-Demon King, unlocks by beating Great Wall 5
     OBJ_BRONTO_STOMP,      // the Brontosaurus's foot (Hazards tab): unlocks when you first see it
     OBJ_COUNT,      // end of the zombie bar
     OBJ_RAKE = OBJ_COUNT,  // these live at the end of the plant list instead:
@@ -2339,9 +2341,10 @@ enum SandboxObject
     OBJ_PLANT_VASE,        // leaf vase: a plant inside
     OBJ_ZOMBIE_VASE,       // zombie vase: a zombie inside
 };
-static const int SANDBOX_NUM_MAPS = 8;   // the 7th, Sky, unlocks by beating Sky City; the 8th, Marsh, by beating Dino Marsh
+static const int SANDBOX_NUM_MAPS = 9;   // the 7th, Sky, unlocks by beating Sky City; the 8th, Marsh, by beating Dino Marsh; the 9th, Wall, by traveling to the Great Wall
 static const int SANDBOX_SKY_MAP = 6;
 static const int SANDBOX_MARSH_MAP = 7;
+static const int SANDBOX_GREAT_WALL_MAP = 8;
 static const int PURCHASE_SKY_CITY_BEATEN = 65;   // PlayerInfo::mPurchases slot
 
 // Air zombies show in the bar as "?" until you've met them (the dragon: until you've beaten it)
@@ -2370,6 +2373,8 @@ static bool EntryLocked(LawnApp* theApp, int theEntry)
 {
     if (theEntry == OBJ_BULLY)
         return !DinoMarsh_BullySeen(theApp);
+    if (theEntry == OBJ_OX_ZOMBOSS)
+        return GreatWallBeaten(theApp) < NUM_GREAT_WALL_LEVELS;
     if (theEntry == OBJ_MECHASAUR)
         return Cheats_JurassicBeaten(theApp) < 5;
     if (theEntry == OBJ_BRONTO_STOMP)
@@ -2493,6 +2498,7 @@ static std::vector<int> ZombieBarEntries(int theTab)
         aList.push_back(i);
     aList.push_back(OBJ_BULLY);
     aList.push_back(OBJ_MECHASAUR);
+    aList.push_back(OBJ_OX_ZOMBOSS);
     return aList;
 }
 
@@ -2566,9 +2572,10 @@ static const BackgroundType gSandboxMaps[SANDBOX_NUM_MAPS] = {
     BackgroundType::BACKGROUND_6_BOSS,
     BackgroundType::BACKGROUND_1_DAY,   // Sky: the airship picture is drawn over a day lawn's grid
     BackgroundType::BACKGROUND_1_DAY,   // Marsh: Danny's marsh picture over a day lawn's grid
+    BackgroundType::BACKGROUND_1_DAY,   // Wall: Danny's Great Wall picture over a day lawn's grid (pots needed)
 };
 
-static const char* gSandboxMapNames[SANDBOX_NUM_MAPS] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky", "Marsh" };
+static const char* gSandboxMapNames[SANDBOX_NUM_MAPS] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky", "Marsh", "Wall" };
 
 static bool SkyCityBeaten(LawnApp* theApp)
 {
@@ -2581,7 +2588,14 @@ static bool SandboxMapOpen(LawnApp* theApp, int theMap)
         return SkyCityBeaten(theApp);
     if (theMap == SANDBOX_MARSH_MAP)
         return DinoMarshBeaten(theApp);
+    if (theMap == SANDBOX_GREAT_WALL_MAP)
+        return Cheats_GreatWallOpen(theApp);
     return true;
+}
+
+static bool SandboxOnGreatWall()
+{
+    return gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_GREAT_WALL_MAP;
 }
 
 static int NextSandboxMap(LawnApp* theApp, int theMap)
@@ -3234,6 +3248,7 @@ static const char* ObjectLabel(int theObject)
     case OBJ_DARK_DRAGON:  return "DRAGON";
     case OBJ_BULLY:        return "BULLY";
     case OBJ_MECHASAUR:    return "ZOMBOT";
+    case OBJ_OX_ZOMBOSS:   return "OX KING";
     case OBJ_BRONTO_STOMP: return "STOMP";
     case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
         return DinoMarsh_KindLabel(theObject - OBJ_DINO_RAPTOR);
@@ -3275,6 +3290,9 @@ static void DrawObjectIcon(Graphics* g, LawnApp* theApp, int theObject, float x,
         break;
     case OBJ_MECHASAUR:
         DrawArtFit(g, "jurassic_zombot", x + 2 * aS, y, 40 * aS);
+        break;
+    case OBJ_OX_ZOMBOSS:
+        DrawArtFit(g, "gw_ox_head", x + 2 * aS, y, 40 * aS);
         break;
     case OBJ_BULLY:
         DinoMarsh_DrawBullyIcon(g, theApp, x, y, theSize);
@@ -3402,6 +3420,7 @@ static std::string BarEntryName(int theEntry)
     case OBJ_DARK_DRAGON:  return "Zombot Dark Dragon";
     case OBJ_BULLY:        return "Bully Zombie";
     case OBJ_MECHASAUR:    return "Zombot Dinotronic Mechasaur";
+    case OBJ_OX_ZOMBOSS:   return "Dr. Zomboss: Ox-Demon King";
     case OBJ_BRONTO_STOMP: return "Brontosaurus Stomp (3x3)";
     case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
         return DinoMarsh_KindName(theEntry - OBJ_DINO_RAPTOR);
@@ -3721,7 +3740,7 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
                 std::string aNote = aIsZombie && aEntry != ZombieType::ZOMBIE_BOSS ? SpawnNote() : "";
                 if (EntryLocked(theBoard->mApp, aEntry))
                     DrawSandboxTooltip(g, SLOTS_X + aSlot * SLOT_W + (SLOT_W - 2) / 2, BAR_Y - 4, true, "???",
-                        aEntry == OBJ_DARK_DRAGON ? "BEAT SKY 5 TO UNLOCK" : aEntry == OBJ_MECHASAUR ? "BEAT JURASSIC MARSH 5 TO UNLOCK" :
+                        aEntry == OBJ_DARK_DRAGON ? "BEAT SKY 5 TO UNLOCK" : aEntry == OBJ_MECHASAUR ? "BEAT JURASSIC MARSH 5 TO UNLOCK" : aEntry == OBJ_OX_ZOMBOSS ? "BEAT GREAT WALL 5 TO UNLOCK" :
                         aEntry == OBJ_BULLY ? "MEET ONE IN DINO MARSH TO UNLOCK" : aEntry == OBJ_BRONTO_STOMP ? "SEE IT IN JURASSIC MARSH 5 TO UNLOCK" :
                         IsDinoEntry(aEntry) ? "SEE IT IN DINO MARSH TO UNLOCK" : "MEET IT IN EXTRA LEVELS TO UNLOCK");
                 else
@@ -4045,6 +4064,23 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
                 aBully->mX = static_cast<int>(aBully->mPosX);
                 DinoMarsh_MakeBully(aBully);
                 ApplySpawnToggles(aBully);
+            }
+            aApp->PlaySample(SOUND_PLANT);
+            break;
+        }
+        case OBJ_OX_ZOMBOSS:
+        {
+            bool aHasBoss = false;
+            for (Zombie* aZombie : theBoard->mZombies)
+                if (!aZombie->mDead && aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+                    aHasBoss = true;   // one Zomboss at a time
+            if (!aHasBoss)
+            {
+                if (Zombie* aBoss = theBoard->AddZombieInRow(ZombieType::ZOMBIE_BOSS, 0, Zombie::ZOMBIE_WAVE_DEBUG))
+                {
+                    aBoss->mJurassicBully = true;   // (on Dr. Zomboss this marks the Ox-Demon King look)
+                    Cheats_GreatWallBossLook(aBoss);
+                }
             }
             aApp->PlaySample(SOUND_PLANT);
             break;
@@ -4676,7 +4712,7 @@ bool Cheats_DrawGreatWallBackdrop(Board* theBoard, Graphics* g)
 
 void Cheats_GreatWallBossLook(Zombie* theBoss)
 {
-    if (theBoss == nullptr || theBoss->mZombieType != ZombieType::ZOMBIE_BOSS || !Cheats_IsGreatWall())
+    if (theBoss == nullptr || theBoss->mZombieType != ZombieType::ZOMBIE_BOSS || (!Cheats_IsGreatWall() && !theBoss->mJurassicBully))
         return;
     Reanimation* aBodyReanim = theBoss->mApp->ReanimationTryToGet(theBoss->mBodyReanimID);
     Image* aHead = ModArt_Get("gw_ox_head");
