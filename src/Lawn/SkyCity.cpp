@@ -142,7 +142,9 @@ static bool ImpIsHolding(Zombie* theZombie)
 }
 
 // ---- Imp Carrier: Bubba's flying cannon (no zombie on it). It hovers up top where the zombies come in
-// and fires 3 imps onto the back two tiles of any lane; they walk right, eating your plants from behind ----
+// and fires 3 imps onto the back two tiles of any lane; they walk right, eating your plants from behind.
+// PvZ 1.5 (Danny): it can't be attacked and doesn't move. After its 3 imps it flies away.
+// An Umbrella Leaf near where an imp would land bounces it away. ----
 static const float SKY_CARRIER_HOLD_X = 720.0f;   // right where the zombies come in
 static const float SKY_CARRIER_RAISE = 45.0f;     // drawn this far above the top lane
 static const int SKY_CARRIER_SHOTS = 3;
@@ -164,6 +166,10 @@ void SkyCity_MakeCarrier(Zombie* theZombie)
     theZombie->mDragonHP = SKY_CARRIER_HP;   // its own health (see SkyCity_CarrierTakeDamage)
     theZombie->mHelmHealth = 0;
     theZombie->mShieldHealth = 0;
+    theZombie->mVelX = 0.0f;
+    if (theZombie->mPosX > SKY_CARRIER_HOLD_X)
+        theZombie->mPosX = SKY_CARRIER_HOLD_X;   // appears right where it hovers (a Sandbox one stays where it was put)
+    theZombie->mX = static_cast<int>(theZombie->mPosX);
     // always up top: the top lane, drawn above it, and its hit box reaches down into the lane
     theZombie->SetRow(0);
     theZombie->mPosY = theZombie->GetPosYBasedOnRow(0);
@@ -254,6 +260,26 @@ static void UpdateImpCarrier(Zombie* theZombie)
     theZombie->mSkyShotTimer = 250;
     theZombie->mSkyShots++;
     FireImp(theZombie);
+    if (theZombie->mSkyShots >= SKY_CARRIER_SHOTS)
+        theZombie->mSkyShotTimer = 150;   // a moment after the last imp, it flies off
+}
+
+// Umbrella Leaf: an imp coming down near one bounces off and is gone
+static bool CarrierImpHitUmbrella(Zombie* theZombie)
+{
+    if (theZombie->mZombiePhase != ZombiePhase::PHASE_IMP_GETTING_THROWN || theZombie->mAltitude > 40.0f || theZombie->mBoard == nullptr)
+        return false;
+    int aCol = std::clamp(static_cast<int>((theZombie->mPosX + 40.0f - 40.0f) / 80.0f), 0, 8);
+    Plant* aUmbrella = theZombie->mBoard->FindUmbrellaPlant(aCol, theZombie->mRow);
+    if (aUmbrella == nullptr)
+        return false;
+    theZombie->mApp->PlaySample(SOUND_BOING);
+    theZombie->mApp->PlayFoley(FoleyType::FOLEY_UMBRELLA);
+    aUmbrella->DoSpecial();
+    theZombie->mApp->AddPvzpParticle(theZombie->mPosX + 50.0f, theZombie->mPosY + 60.0f - theZombie->mAltitude,
+        theZombie->mRenderOrder + 1, ParticleEffect::PARTICLE_POWIE);
+    theZombie->DieNoLoot();
+    return true;
 }
 
 static const float IMP_SHIP_X = 22.0f, IMP_SHIP_Y = 76.0f;      // where the Imp Attacker's ship goes on the imp
@@ -295,7 +321,7 @@ int SkyCity_CloakDamage(Zombie* theZombie, int theDamage)
 
 bool SkyCity_MagnetCanSteal(Zombie* theZombie)
 {
-    return SkyCity_HasJetpack(theZombie) && theZombie->mSkyCloakHP <= 0;
+    return SkyCity_HasJetpack(theZombie) && theZombie->mSkyCloakHP <= 0 && !theZombie->mSkyCarrier;
 }
 
 // Draws scaled rectangles relative to an origin (for the small Almanac pictures)
@@ -834,15 +860,30 @@ bool SkyCity_UpdateZombie(Zombie* theZombie)
 
     if (theZombie->mSkyAttacker && theZombie->mBoard && theZombie->mApp->mGameScene == GameScenes::SCENE_PLAYING)
         UpdateImpAttacker(theZombie);
-    if (theZombie->mSkyCarrier && theZombie->mBoard && theZombie->mApp->mGameScene == GameScenes::SCENE_PLAYING)
+    if (theZombie->mSkyCarrier && theZombie->mBoard && theZombie->mApp->mGameScene == GameScenes::SCENE_PLAYING &&
+        !theZombie->IsDeadOrDying())
     {
         if (theZombie->mJustGotShotCounter > 0)
             theZombie->mJustGotShotCounter--;
         theZombie->mRow = 0;   // stays up top
-        UpdateImpCarrier(theZombie);
+        if (theZombie->mSkyShots < SKY_CARRIER_SHOTS)
+            UpdateImpCarrier(theZombie);   // hovers in place
+        else if (--theZombie->mSkyShotTimer <= 0)
+        {
+            theZombie->mPosX += 3.0f;      // out of imps: flies away to the right
+            if (theZombie->mPosX > 900.0f)
+            {
+                theZombie->DieNoLoot();
+                return true;
+            }
+        }
+        theZombie->mX = static_cast<int>(theZombie->mPosX);
+        return true;                       // it moves itself (it doesn't walk)
     }
     if (theZombie->mSkyCarrierImp)
     {
+        if (CarrierImpHitUmbrella(theZombie))
+            return true;
         if (theZombie->mZombiePhase == ZombiePhase::PHASE_ZOMBIE_NORMAL && !theZombie->mSandboxFlip)
             theZombie->mSandboxFlip = true;   // landed: turn around and head for the zombie side
         // walked off the deck into open air: out comes the parachute
