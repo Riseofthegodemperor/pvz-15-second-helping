@@ -165,8 +165,7 @@ GameSelector::GameSelector(LawnApp* theApp)
 		Sexy::IMAGE_BLANK,
 		Sexy::IMAGE_BLANK
 	).release();
-	// PvZ 1.5: repurposed as MORE sign using woodsign2's plank image; button sized to match that image
-	mZombatarButton->Resize(0, 0, Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN2_PRESS->mWidth, Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN2_PRESS->mHeight);
+	mZombatarButton->Resize(0, 0, Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN3_PRESS->mWidth, Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN3_PRESS->mHeight);
 	mZombatarButton->mClip = false;
 	mZombatarButton->mBtnNoDraw = true;
 	mZombatarButton->mMouseVisible = false;
@@ -386,10 +385,8 @@ void GameSelector::SyncButtons()
 	mAlmanacButton->mVisible = aAlmanacAvailable;
 	mStoreButton->mDisabled = !aStoreOpen;
 	mStoreButton->mVisible = aStoreOpen;
-	// PvZ 1.5: MORE sign -- show only when the MORE menu is available (same gate as the old arrow)
-	bool aShowMore = Cheats_CanShowMoreMenu(mApp);
-	mZombatarButton->mDisabled = !aShowMore;
-	mZombatarButton->mVisible = aShowMore;
+	mZombatarButton->mDisabled = false;
+	mZombatarButton->mVisible = true;
 
 	Reanimation* aSelectorReanim = mApp->ReanimationGet(mSelectorReanimID);
 	if (aAlmanacAvailable)
@@ -709,14 +706,7 @@ void GameSelector::DrawOverlay(Graphics* g)
 
 	PlantFood_DrawMenuBadge(g);  // Plant Food mod: drawn last so nothing covers it
 	Cheats_DrawFlexText(g, mApp, 790, 592);
-	// PvZ 1.5: "MORE" text drawn on the repurposed woodsign3 hanging sign
-	if (mZombatarButton->mVisible)
-	{
-		bool aHover = mZombatarButton->mIsOver || mZombatarButton->mIsDown;
-		int aCX = mZombatarButton->mX + mZombatarButton->mWidth / 2;
-		int aCY = mZombatarButton->mY + mZombatarButton->mHeight * 60 / 100;
-		PvzpDrawString(g, "MORE", aCX, aCY, FONT_HOUSEOFTERROR20, aHover ? Color(255, 255, 160) : Color(255, 235, 140), DS_ALIGN_CENTER);
-	}
+	Cheats_DrawMenuArrow(g, mApp);   // "MORE" arrow, after beating Adventure
 }
 
 void GameSelector::UpdateTooltip()
@@ -950,8 +940,7 @@ void GameSelector::Update()
 	TrackButton(mZombatarButton, "woodsign3", 0.f, 0.f);
 	TrackButton(mAchievementsButton, "SelectorScreen_BG_Left", 20.f, 480.f);
 	aSelectorReanim->SetImageOverride("woodsign2", (mChangeUserButton->mIsOver || mChangeUserButton->mIsDown) ? Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN2_PRESS : nullptr);
-	// PvZ 1.5: woodsign3 repurposed as MORE sign; always show woodsign2's plank image (hover via text color in DrawOverlay)
-	aSelectorReanim->SetImageOverride("woodsign3", Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN2_PRESS);
+	aSelectorReanim->SetImageOverride("woodsign3", (mZombatarButton->mIsOver || mZombatarButton->mIsDown) ? Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN3_PRESS : nullptr);
 }
 
 void GameSelector::TrackButton(DialogButton* theButton, const char* theTrackName, float theOffsetX, float theOffsetY)
@@ -1110,7 +1099,8 @@ void GameSelector::KeyChar(char theChar)
 
 void GameSelector::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
 {
-	// PvZ 1.5: MORE menu now opened via woodsign3 button (ButtonDepress); mouse-down intercept removed
+	if (Cheats_MenuMouseDown(mApp, x, y))
+		return;
 	for (int i = 0; i < 3; i++)
 	{
 		Reanimation* aFlowerReanim = mApp->ReanimationGet(mFlowerReanimID[i]);
@@ -1271,7 +1261,7 @@ void GameSelector::ButtonDepress(int theId)
 			mApp->mZenGarden->SetupForZenTutorial();
 		break;
 	case GameSelector::GameSelector_Zombatar:
-		Cheats_OpenMoreMenu(mApp);  // PvZ 1.5: woodsign3 repurposed as MORE sign
+		ShowZombatarScreen();
 		break;
 	case GameSelector::GameSelector_Achievements:
 		ShowAchievementsScreen();

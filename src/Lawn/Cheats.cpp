@@ -1767,22 +1767,6 @@ static bool CanShowMenuArrow(LawnApp* theApp)
         !aSelector->mStartingGame && !aSelector->mShowStartButton && aSelector->mX == 0 && aSelector->mY == 0;
 }
 
-// PvZ 1.5: public wrapper used by GameSelector to gate the MORE sign's visibility
-bool Cheats_CanShowMoreMenu(LawnApp* theApp)
-{
-    return CanShowMenuArrow(theApp);
-}
-
-// PvZ 1.5: open the MORE menu from the repurposed woodsign3 button
-void Cheats_OpenMoreMenu(LawnApp* theApp)
-{
-    theApp->PlaySample(SOUND_GRAVEBUTTON);
-    gMoreMenu = new MoreMenuWidget(theApp);
-    gMoreMenu->Resize(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
-    theApp->mWidgetManager->AddWidget(gMoreMenu);
-    theApp->mWidgetManager->BringToFront(gMoreMenu);
-    theApp->mWidgetManager->SetFocus(gMoreMenu);
-}
 
 void Cheats_DrawMenuArrow(Graphics* g, LawnApp* theApp)
 {

@@ -62,8 +62,6 @@ void                    Cheats_LeaveChallenge(LawnApp* theApp);
 void                    Cheats_DecorateLevelName(std::string& theLevelName);
 void                    Cheats_DrawMenuArrow(Sexy::Graphics* g, LawnApp* theApp);
 bool                    Cheats_MenuMouseDown(LawnApp* theApp, int x, int y);
-bool                    Cheats_CanShowMoreMenu(LawnApp* theApp);   // PvZ 1.5: visibility gate for the MORE sign
-void                    Cheats_OpenMoreMenu(LawnApp* theApp);       // PvZ 1.5: open MoreMenuWidget from a button
 void                    Cheats_CloseMoreMenu(LawnApp* theApp);
 bool                    Cheats_BlocksZombieSpawning();                 // sandbox and Rebellion
 bool                    Cheats_ForceSleep(Plant* thePlant);            // Sleep Deprived: new plants fall asleep
