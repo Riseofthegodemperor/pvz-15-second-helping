@@ -81,7 +81,8 @@ struct Dino
     int         mLeaving = 0;       // > 0: walking off, counting up
     int         mAction = 0;        // > 0: in the middle of an attack (for the drawing)
     ZombieID    mCarrying = ZombieID::ZOMBIEID_NULL;   // Pterodactyl
-    bool        mHypno = false;     // PvZ 1.5 Perfume-shroom: stampedes down its lane, trampling zombies
+    bool        mHypno = false;     // PvZ 1.5 Perfume-shroom: stampedes up and down its lane, trampling zombies
+    int         mHypnoTime = 0;     // ticks left on your side before it wanders off
 };
 
 struct Flight
@@ -628,8 +629,11 @@ void DinoMarsh_Update(Board* theBoard)
         }
         if (aDino.mHypno)
         {
-            // PvZ 1.5: a hypnotized dinosaur charges right down its lane and tramples every zombie it runs into
-            aDino.mX += 2.5f;
+            // PvZ 1.5: a hypnotized dinosaur stays on your lawn, stampeding back and forth along its lane
+            // and trampling every zombie it runs into, until the perfume wears off
+            aDino.mX += 2.5f * aDino.mDir;
+            if (aDino.mX > 720.0f) aDino.mDir = -1.0f;
+            if (aDino.mX < 60.0f) aDino.mDir = 1.0f;
             aDino.mAction = 10;
             for (Zombie* aZombie : theBoard->mZombies)
             {
@@ -640,10 +644,10 @@ void DinoMarsh_Update(Board* theBoard)
                 if (std::fabs(aZombie->mPosX + 40.0f - (aDino.mX + 40.0f)) < 50.0f)
                     aZombie->TakeDamage(60, 0U);
             }
-            if (aDino.mX > 900.0f)
+            if (--aDino.mHypnoTime <= 0)
             {
-                gDinos.erase(gDinos.begin() + i);
-                continue;
+                aDino.mHypno = false;   // the perfume wore off: it heads home
+                aDino.mLeaving = 1;
             }
             i++;
             continue;
@@ -817,6 +821,8 @@ int DinoMarsh_HypnoLane(Board* theBoard, int theRow)
         if (aDino.mRow != theRow || aDino.mHypno)
             continue;
         aDino.mHypno = true;
+        aDino.mHypnoTime = 3000;   // 30 seconds
+        aDino.mDir = 1.0f;         // charges at the zombies first
         aDino.mLeaving = 0;
         aDino.mCarrying = ZombieID::ZOMBIEID_NULL;
         aCount++;
