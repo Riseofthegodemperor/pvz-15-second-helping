@@ -412,6 +412,9 @@ bool Projectile::CantHitHighGround()
 
 void Projectile::CheckForHighGround()
 {
+	if (mImpShot)
+		return;   // PvZ 1.5: an Imp Attacker's shot flies low, close to its shadow. Batted back by a Spinapple it's a pea,
+		          // and the "too close to the ground" check below used to pop it the moment it turned around.
 	float aShadowDelta = mShadowY - mPosY;
 
 	if (mProjectileType == ProjectileType::PROJECTILE_PEA ||
