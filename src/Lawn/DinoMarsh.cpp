@@ -96,6 +96,8 @@ struct Flight
     float       mHeight = 60.0f;
     bool        mTurnAround = false;   // Pterodactyl: lands walking the wrong way
     int         mPushCol = -1;      // Ankylosaurus: plant column to shove back on landing
+    int         mToCol = 0;
+    bool        mBounced = false;   // PvZ 1.5: an Umbrella Leaf over the landing tile sent it back where it came from
 };
 
 static Board* gDinoBoard = nullptr;
@@ -175,6 +177,7 @@ static void Launch(Board* theBoard, Zombie* theZombie, int theToCol, int theToRo
     aFlight.mFromX = theZombie->mPosX;
     aFlight.mFromY = theZombie->mPosY;
     aFlight.mToX = ZombieXForCol(theToCol);
+    aFlight.mToCol = theToCol;
     aFlight.mToRow = theToRow;
     aFlight.mToY = theZombie->GetPosYBasedOnRow(theToRow);
     aFlight.mTime = theTime;
@@ -526,6 +529,26 @@ static void UpdateFlights(Board* theBoard)
         aZombie->mPosX = aFlight.mFromX + (aFlight.mToX - aFlight.mFromX) * t;
         aZombie->mPosY = aFlight.mFromY + (aFlight.mToY - aFlight.mFromY) * t;
         aZombie->mAltitude = aFlight.mHeight * 4.0f * t * (1.0f - t);
+        if (t >= 1.0f && !aFlight.mBounced)
+        {
+            // PvZ 1.5 (Danny): an Umbrella Leaf covering the landing tile bounces a thrown or shoved zombie
+            // straight back where it came from (it doesn't turn around or shove any plant)
+            if (Plant* aUmbrella = theBoard->FindUmbrellaPlant(std::clamp(aFlight.mToCol, 0, 8), aFlight.mToRow))
+            {
+                theBoard->mApp->PlaySample(SOUND_BOING);
+                theBoard->mApp->PlayFoley(FoleyType::FOLEY_UMBRELLA);
+                aUmbrella->DoSpecial();
+                std::swap(aFlight.mFromX, aFlight.mToX);
+                std::swap(aFlight.mFromY, aFlight.mToY);
+                aFlight.mToRow = aZombie->mRow;   // (its row only changes when it lands)
+                aFlight.mAge = 0;
+                aFlight.mBounced = true;
+                aFlight.mTurnAround = false;
+                aFlight.mPushCol = -1;
+                i++;
+                continue;
+            }
+        }
         if (t >= 1.0f)
         {
             aZombie->mAltitude = 0.0f;
