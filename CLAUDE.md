@@ -1,0 +1,189 @@
+# PvZ 1.5: Second Helping
+
+A Plants vs. Zombies 1 mod built on **PvZ-Portable** (https://github.com/wszqkzqk/PvZ-Portable, a
+C++ decompilation of PvZ GOTY). All mod work is on the `pvz-1.5` branch; `main` is the
+upstream commit it started from (`2dcc011`), so `git diff main` shows the whole mod.
+
+## Who's who
+
+- **Danny** runs the builds and relays requests. He's the one talking to you.
+- **Bubba** is Danny's son. He designs the mod, draws the art, playtests, and sends feedback
+  through Danny ("he", "him" in requests usually means Bubba). The mod is credited to Bubba on
+  the main menu.
+- Requests are often short and loosely spelled. When one is truly ambiguous (which side of the
+  board, which zombie), ask one short question rather than guess. When it's clear, just build it.
+- Bubba's naming for the board: the **"back"** / **"last tile"** is the left end, by the airship;
+  the **"first tiles"** are the right end, where zombies come in. **"Top"** has meant both the
+  top lane and the zombie side; ask if it matters.
+
+## Working rules
+
+- **Every build gets a new version number.** Bump `PLANTFOOD_MOD_VERSION` in
+  `src/Lawn/PlantFood.h` (currently `"1.77"`), and name the exe `PvZ-1.5-vX.YY.exe`.
+- Hand Danny a Windows `.exe`. He can't test anything you can't build, so build before replying.
+- Nobody here can see the game's data files (`main.pak` is Danny's), so positions of new
+  drawings on top of the game's own art are guesses until Danny sends a screenshot. Say so.
+- Danny avoids em dashes in anything he sends or posts.
+- Tag mod code with a short `// PvZ 1.5:` comment where it touches upstream files, so it can
+  be found and rebased later.
+
+## Building
+
+Upstream's own instructions (README.md, "Building") work. On Windows, MSYS2 **UCRT64**:
+
+```bash
+pacman -S --needed base-devel mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-gcc \
+  mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-libopenmpt mingw-w64-ucrt-x86_64-libpng \
+  mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-sdl3-mixer
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_STATIC=ON
+cmake --build build
+strip -o PvZ-1.5-v1.77.exe build/pvz-portable.exe
+```
+
+The exe goes next to `main.pak` and `properties/` from a real copy of the game. Saves live in
+`%APPDATA%\io.github.wszqkzqk\PvZPortable\`. The source list uses `GLOB CONFIGURE_DEPENDS`, so new
+`.cpp` files are picked up automatically.
+
+Until now the mod was cross-compiled on Linux with MinGW (`x86_64-w64-mingw32-g++-posix`,
+static SDL3 / SDL3_mixer / libpng / libjpeg / libopenmpt / vorbis / zlib, `BUILD_STATIC=ON`).
+That setup isn't needed on Windows.
+
+## Mod art (`mod-art/`, `src/Lawn/ModArt*`)
+
+- Bubba's pictures are the PNGs in `mod-art/`. They're packed into the exe as
+  `src/Lawn/ModArtData.h`. **After changing or adding a PNG, run
+  `python tools/pvz15/gen_modart.py`**, then rebuild. The file name (without `.png`) is the name
+  the code asks for.
+- At run time each picture is also written to `<save folder>/userdata/pvz15_art/<name>.png`. If
+  Bubba edits that copy, the game uses his version instead. If a file can't be loaded, the
+  embedded copy is decoded from memory, and a red note lists the failure at the top-left of the
+  lawn (`ModArt_DrawProblems`).
+- API: `ModArt_Get`, `ModArt_Known`, `ModArt_Draw(g, name, x, y)` (never tinted),
+  `ModArt_DrawScaled(g, name, x, y, scale, crop)`.
+- Gotcha that caused the "something.png couldn't be loaded" bug: the FileSystem keeps a snapshot
+  of directories (`IsCachedMissing`). Call `InvalidateFileCache()` after writing files with
+  `std::ofstream` and before loading them.
+- `sky_dragon.png` is from a **fan mod team**, not Bubba or EA. It's fine at home, but the mod
+  shouldn't be shared publicly with it unless that team gives permission (and gets credit).
+- `bubba_games_logo.png` (800x600): Bubba's studio logo. Replaces the PopCap logo at startup, with
+  the same fade in/out. Drawn with colorize so the alpha fade works correctly.
+- `pvz15_title_logo.png` (540x269): the "PvZ 1.5: Second Helping" title logo (transparent PNG).
+  Replaces IMAGE_PVZ_LOGO on the title screen, centered, using the same drop-in animation. When it
+  loads successfully, PlantFood_DrawTitleBanner is skipped (the logo already says "Second Helping").
+- `src/Lawn/SkyCityImage.h` is the Sky City board background, also embedded.
+
+## Where things are
+
+| File | What it holds |
+|---|---|
+| `src/Lawn/PlantFood.*` | The original Plant Food mod: PvZ2-style Plant Food for every plant, glowing zombies drop it, the bank and Crazy Dave slots, Zen Garden fertilizer, Boosted plants. Also `PLANTFOOD_MOD_VERSION`. |
+| `src/Lawn/Families.*` | PvZ2 plant families and the 12 Power Mints, the two-page seed chooser, and the **new plants' names, shop items, Crazy Dave text and Almanac text**. |
+| `src/Lawn/Cheats.*` | Options > Cheats: Full Unlock (clones the save) and Sandbox (zombie bar, spawn toggles, map cycling). The More menu challenges (Friendly Fire, Ambush, Rebellion, Sleep Deprived, Giga Gathering, Inflation, Good Choice, Endangered, Mirror), Sky City, and the Extra Levels (`gExtraLevels`). `gChallenge` holds per-board challenge state and is reset by `ResetChallengeBoardState()`. |
+| `src/Lawn/SkyCity.cpp` | Everything in the sky: jetpacks and falling, Cloak Zombies, Imp Attackers, Imp Carriers and their parachuting imps, the Dark Dragon boss, the Sky 5 storm. |
+| `src/Lawn/MegaGatling.*` | The Mega Gatling Pea and its fusions. |
+| `src/Lawn/ModArt.*`, `ModArtData.h` | Bubba's art (above). |
+| `src/ConstEnums.h` | New `SeedType`s and `StoreItem`s. |
+
+## Content reference
+
+### Save slots (`PlayerInfo::mPurchases`)
+
+| Slot | Meaning |
+|---|---|
+| 65 | Sky City beaten (unlocks the Extra Levels tab) |
+| 66 | Skyshooter |
+| 67 | How many Extra Levels are beaten (0 to 5) |
+| 68 | Spinapple |
+| 69 | Moon Bean |
+| 70 | Sky Pot |
+| 71 | Air zombies met, bit flags: 1 Cloak, 2 Imp Attacker, 4 Imp Carrier, 8 Dark Dragon (beat Sky 5). These unlock them in Sandbox. |
+| 72 | Mega Gatling Pea (bought in the shop) |
+
+Full Unlock (`Cheats_DoFullUnlock`) has to set every new slot. Add new ones there.
+
+### New plants (SeedType order after `SEED_HURRIKALE`)
+
+`SKYSHOOTER, SPINAPPLE, MOON_BEAN, SKY_POT, MEGA_GATLING`, then `NUM_SEEDS_IN_CHOOSER = 69`.
+The plant definition array in `Plant.cpp` **must follow the enum order**.
+
+- **Iceberg Lettuce, Macadamia** (a tiny untinted Wall-nut, scale 0.55), **Hurrikale** (Bubba's
+  head with 6 leaves spinning in a ring).
+- **Skyshooter** (Sky 1 reward). 150 sun, launch rate 75, about 12% of peas knock back. It can fly:
+  plantable on sky, on water without a Lily Pad, and on the roof without a pot. It has Bubba's
+  scarf, and shows the propeller (stem plus 3 spin frames) only while flying, bobbing with no shadow.
+- **Spinapple** (Sky 2). 150 sun, 4000 HP, can fly. Bubba's yellow faces (a hurt face below half
+  health). It deflects Imp Attacker shots back as peas at 3x damage, and it's the only plant
+  that blocks those shots.
+- **Moon Bean** (Sky 3). 25 sun. Deals 20 damage in a 3x3 every 150 ticks, and drops 15 sun when
+  eaten. Its Plant Food does 300 in the 3x3 and drops 2 suns.
+- **Sky Pot** (Sky 4). 25 sun. A Flower Pot with Bubba's leaf wings; it goes anywhere (sky, water,
+  roof) and anything can sit in it. On the board it's a `SEED_FLOWERPOT` with `mSkyPot = true`.
+- **Mega Gatling Pea** (shop, $30,000, the Imitater's price, sold once all 5 Extra Levels are
+  beaten). Beating Sky 5 says "Something unlocked in the shop...". Same stats as a Gatling Pea
+  (250 sun, slow recharge, 4 peas a burst) but planted on his own. He has a black helmet, and
+  every so often (1 in 4000 ticks) he uses Plant Food on himself. On the board he's a
+  `SEED_GATLINGPEA` with `mMegaGatling = true` (like the Sky Pot); the seed type converts in
+  `Board::AddPlant`.
+  - **Fusion:** plant one peashooter on him (`MegaGatling_CanFuse`). Allowed: Snow Pea, Repeater,
+    Threepeater, Split Pea, Gatling Pea, Skyshooter. Not allowed: Peashooter, another Mega,
+    Starfruit or Torchwood (Bubba was clear the Appease-mint family isn't the fusion list). Only one
+    fusion at a time; a new one replaces the old. The result is stored in `mMegaFusion`.
+
+    | Fusion | What it does | How he looks |
+    |---|---|---|
+    | Snow Pea | frozen peas | icy blue all over, like a Snow Pea |
+    | Repeater | 6 peas a burst | 2 gold stars on his helmet |
+    | Threepeater | also fires into the lanes above and below | three heads (copies of his own) |
+    | Split Pea | also fires one pea backwards per shot | the Split Pea's back head, and 3 stars |
+    | Gatling Pea | 8 peas a burst | tiny Gatling Pea picture by his shoulder |
+    | Skyshooter | about 12% of peas knock back | wears the Skyshooter scarf |
+
+    During his Plant Food only the Snow Pea fusion changes anything (frozen peas). The other
+    fusions' extras pause.
+  - The black helmet is found by name: tracks or images containing "helmet"
+    (`MegaGatling_TintHelmet`). **Reanim images can be atlas-encoded:** a transform's `mImage`
+    may be a small number (`<= 1000`), not a real pointer. Decode it with
+    `ReanimAtlas::GetEncodedReanimAtlas` first. Not doing so crashed the shop in v1.68.
+
+### Sky City and the Extra Levels
+
+- **Sky City** (a More-menu challenge): defend an airship; only the deck can be planted on.
+  Zombies that reach the deck edge park there and burn the ship. Beating it sets slot 65.
+- **Extra Levels tab:** 5 sky levels that unlock in order (`CHALLENGE_SKY_STORM`,
+  `gChallenge.mExtraLevel`): Takeoff, Cloud Cover, Headwind, Turbulence, Dark Dragon.
+- **Sky zombies** wear Bubba's jetpack tank and flames.
+  - **Cloak Zombie** (Sky 2+): the cloak is a 500 HP shield that also stops magnets taking the
+    jetpack.
+  - **Imp Attacker** (Sky 3+): an imp riding Bubba's gold ship. It hovers at x 600 and fires 6
+    shots from the ship's nose cannon. The shots fly over plants (only a Spinapple stops them) and
+    hit the airship for 15 each, at the spot where zombies burn it.
+  - **Imp Carrier** (Sky 3 and 4): just Bubba's green cannon flying, with no zombie on it. It
+    hovers above the top lane at the right edge, has its own health (1100, kept in `mDragonHP`)
+    and fires 3 imps onto the back two tiles of any lane. Those imps turn and walk right, eating
+    plants from behind. When they walk off the deck into open air they open a parachute and drift
+    away (`mSkyParachute`).
+- **Sky 5: Zombot Dark Dragon** (boss).
+  - No waves at all. The dragon arrives after about 15 seconds and every zombie comes from it: it
+    dives toward one lane over the first 3 tiles (the right side) and drops 2 zombies there, or 3
+    when below half health.
+  - 6000 HP and can be hit from every lane, but shots pass through it while a zombie is ahead in
+    the lane, and plants aim at it last.
+  - Lightning: it marks 2 tiles (3 when angry) for about 1.5 seconds, then strikes each for 300 to
+    the top plant.
+  - The whole level is a rainstorm (rain, darker sky, thunder flashes), and mushrooms stay awake.
+  - Beating it knocks out every other zombie, wins the level, and unlocks the dragon in Sandbox.
+- The Almanac has entries for Cloak Zombie, Imp Attacker and Imp Carrier.
+
+## Known gaps and open items
+
+- **Mid-level saves:** PvZ-Portable's `.v4` saves write objects field by field
+  (`src/Lawn/System/SaveGame.cpp`). The newest mod fields (for example `mSkyPot`, `mMegaGatling`,
+  `mMegaFusion`, the dragon and carrier fields on `Zombie`) are probably not saved, so
+  quitting and resuming a level may lose them. Worth checking.
+- **Positions to confirm from screenshots:** the helmet stars, the Split Pea back head, the
+  Threepeater extra heads and the Skyshooter scarf on the Mega Gatling; the parachute; the Imp
+  Carrier's height; the dragon's lightning and dive.
+- Whether the Mega Gatling's helmet actually turns black depends on the Gatling Pea reanim's
+  track or image names, which haven't been confirmed.
+- Balance numbers (dragon HP, lightning, Imp Attacker ship damage, Mega's self Plant Food rate)
+  are first guesses.
