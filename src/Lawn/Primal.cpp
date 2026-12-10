@@ -86,7 +86,8 @@ void Primal_OnFire(Plant* thePlant, Projectile* theProjectile)
 {
     if (theProjectile == nullptr || !Primal_Is(thePlant, SeedType::SEED_PRIMAL_PEASHOOTER))
         return;
-    theProjectile->mKnockback = true;
+    if (Sexy::Rand(100) < 20)
+        theProjectile->mKnockback = true;   // PvZ 1.5 v1.95: 1 shot in 5 (every shot was too strong)
     theProjectile->mDamageMult = std::max(theProjectile->mDamageMult, 1) * 2;
 }
 
@@ -124,7 +125,7 @@ const char* Primal_ToolTip(SeedType theSeedType)
     switch (theSeedType)
     {
     case SeedType::SEED_PRIMAL_SUNFLOWER:   return "Makes big suns worth 50";
-    case SeedType::SEED_PRIMAL_PEASHOOTER:  return "Heavy peas that do double damage\nand knock zombies back";
+    case SeedType::SEED_PRIMAL_PEASHOOTER:  return "Heavy peas that do double damage\nand sometimes knock zombies back";
     case SeedType::SEED_PRIMAL_POTATOMINE:  return "Arms fast, blows up bigger, and a new\nPotato Mine pops up where it blew";
     case SeedType::SEED_PERFUME_SHROOM:     return "Hypnotizes every zombie and\ndinosaur in its lane";
     case SeedType::SEED_MEGA_CHOMPER:       return "Chews 4 times as fast, and bites\nGargantuars for huge damage";
