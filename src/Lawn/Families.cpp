@@ -54,7 +54,6 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_GARLIC:
     case SeedType::SEED_MACADAMIA:
     case SeedType::SEED_SPINAPPLE:
-    case SeedType::SEED_PRIMAL_WALLNUT:
         return FAMILY_REINFORCE;
     case SeedType::SEED_SNOWPEA:
     case SeedType::SEED_ICESHROOM:
@@ -79,6 +78,7 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_MAGNETSHROOM:
         return FAMILY_CONTAIN;
     case SeedType::SEED_HYPNOSHROOM:
+    case SeedType::SEED_PERFUME_SHROOM:
     case SeedType::SEED_IMITATER:
         return FAMILY_ENCHANT;
     case SeedType::SEED_SPIKEWEED:
@@ -174,8 +174,8 @@ const char* Family_NewPlantName(SeedType theSeedType)
         return "Primal Peashooter";
     if (theSeedType == SeedType::SEED_PRIMAL_POTATOMINE)
         return "Primal Potato Mine";
-    if (theSeedType == SeedType::SEED_PRIMAL_WALLNUT)
-        return "Primal Wall-nut";
+    if (theSeedType == SeedType::SEED_PERFUME_SHROOM)
+        return "Perfume-shroom";
     if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
         return "Mega Chomper";
     if (Family_IsMint(theSeedType))
@@ -299,11 +299,13 @@ std::string Family_AlmanacDescription(SeedType theSeedType)
                "{KEYWORD}Special:{STAT} a new Potato Mine pops up where it blew\n"
                "{KEYWORD}Won:{STAT} beat Jurassic Marsh 3\n{SHORTLINE}\n"
                "{FLAVOR}Spudow's great-great-great (and so on) grandpa. He taught the family everything.";
-    if (theSeedType == SeedType::SEED_PRIMAL_WALLNUT)
-        return "Primal Wall-nuts are twice as tough as Wall-nuts.\n{SHORTLINE}\n"
-               "{KEYWORD}Toughness:{STAT} very high (twice a Wall-nut)\n"
+    if (theSeedType == SeedType::SEED_PERFUME_SHROOM)
+        return "Perfume-shrooms hypnotize everything in their lane.\n{SHORTLINE}\n"
+               "{KEYWORD}Usage:{STAT} single use, goes off as soon as it's planted\n"
+               "{KEYWORD}Range:{STAT} every zombie and dinosaur in its lane\n"
+               "{KEYWORD}Special:{STAT} hypnotized dinosaurs stampede down the lane, trampling zombies\n"
                "{KEYWORD}Won:{STAT} beat Jurassic Marsh 4\n{SHORTLINE}\n"
-               "{FLAVOR}A T-Rex once tried to eat him. The T-Rex has false teeth now.";
+               "{FLAVOR}\"It's called Eau de Swamp,\" says Perfume-shroom. \"The dinosaurs LOVE it.\"";
     if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
         return "Mega Chompers chew four times as fast.\n{SHORTLINE}\n"
                "{KEYWORD}Damage:{STAT} massive\n"

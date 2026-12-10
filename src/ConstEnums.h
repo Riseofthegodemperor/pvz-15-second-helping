@@ -1112,7 +1112,7 @@ enum SeedType : int32_t
 	SEED_PRIMAL_SUNFLOWER,              // Jurassic Marsh 1: big 50-sun suns (Primal.cpp)
 	SEED_PRIMAL_PEASHOOTER,             // Jurassic Marsh 2: heavy peas that knock zombies back
 	SEED_PRIMAL_POTATOMINE,             // Jurassic Marsh 3: arms fast, bigger blast, leaves a new Potato Mine
-	SEED_PRIMAL_WALLNUT,                // Jurassic Marsh 4: twice as tough as a Wall-nut
+	SEED_PERFUME_SHROOM,                // Jurassic Marsh 4: hypnotizes every zombie and dinosaur in its lane
 	SEED_MEGA_CHOMPER,                  // shop, after Jurassic Marsh 5: chews 4x as fast, bites Gargantuars hard
 	SEED_EXPLODE_O_NUT,
 	SEED_GIANT_WALLNUT,

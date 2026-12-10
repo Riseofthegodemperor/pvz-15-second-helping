@@ -79,6 +79,7 @@ struct Dino
     int         mLeaving = 0;       // > 0: walking off, counting up
     int         mAction = 0;        // > 0: in the middle of an attack (for the drawing)
     ZombieID    mCarrying = ZombieID::ZOMBIEID_NULL;   // Pterodactyl
+    bool        mHypno = false;     // PvZ 1.5 Perfume-shroom: stampedes down its lane, trampling zombies
 };
 
 struct Flight
@@ -612,6 +613,28 @@ void DinoMarsh_Update(Board* theBoard)
             i++;
             continue;
         }
+        if (aDino.mHypno)
+        {
+            // PvZ 1.5: a hypnotized dinosaur charges right down its lane and tramples every zombie it runs into
+            aDino.mX += 2.5f;
+            aDino.mAction = 10;
+            for (Zombie* aZombie : theBoard->mZombies)
+            {
+                if (aZombie->mDead || aZombie->IsDeadOrDying() || aZombie->mMindControlled || aZombie->mRow != aDino.mRow)
+                    continue;
+                if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->IsFlying())
+                    continue;
+                if (std::fabs(aZombie->mPosX + 40.0f - (aDino.mX + 40.0f)) < 50.0f)
+                    aZombie->TakeDamage(60, 0U);
+            }
+            if (aDino.mX > 900.0f)
+            {
+                gDinos.erase(gDinos.begin() + i);
+                continue;
+            }
+            i++;
+            continue;
+        }
         if (aDino.mAge > DINO_ARRIVE_TICKS)
         {
             switch (aDino.mType)
@@ -632,7 +655,25 @@ void DinoMarsh_Update(Board* theBoard)
     UpdateRoared(theBoard);
 }
 
+int DinoMarsh_HypnoLane(Board* theBoard, int theRow)
+{
+    int aCount = 0;
+    for (Dino& aDino : gDinos)
+    {
+        if (aDino.mRow != theRow || aDino.mHypno)
+            continue;
+        aDino.mHypno = true;
+        aDino.mLeaving = 0;
+        aDino.mCarrying = ZombieID::ZOMBIEID_NULL;
+        aCount++;
+    }
+    if (aCount > 0 && theBoard)
+        theBoard->mApp->PlaySample(SOUND_LOWGROAN);
+    return aCount;
+}
+
 // ---- Drawing (placeholder shapes until there's art) ---------------------------------------
+static bool gDrawHypno = false;   // the next dinosaur drawn is hypnotized: purple
 static void FillEllipse(Graphics* g, float theCX, float theCY, float theRX, float theRY, const Color& theColor)
 {
     g->SetColor(theColor);
@@ -662,6 +703,8 @@ static const char* DinoName(DinoType theType)
 
 static Color DinoColor(DinoType theType, int theAlpha)
 {
+    if (gDrawHypno)
+        return Color(215, 110, 235, theAlpha);   // hypnotized, like a hypnotized zombie
     switch (theType)
     {
     case DINO_RAPTOR: return Color(70, 160, 110, theAlpha);
@@ -889,7 +932,9 @@ void DinoMarsh_DrawOverlay(Board* theBoard, Graphics* g)
             if (Zombie* aZombie = theBoard->ZombieTryToGet(aDino.mCarrying))
                 aY = aZombie->mPosY - aZombie->mAltitude - 20.0f;
         }
-        DrawDinoShape(g, aDino.mType, aDino.mX, aY, DinoAlpha(aDino), aDino.mAction, aDino.mAge, true);
+        gDrawHypno = aDino.mHypno;
+        DrawDinoShape(g, aDino.mType, aDino.mX, aY, aDino.mHypno ? 255 : DinoAlpha(aDino), aDino.mAction, aDino.mAge, true);
+        gDrawHypno = false;
     }
 }
 

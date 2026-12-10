@@ -2316,7 +2316,7 @@ bool LawnApp::HasSeedType(SeedType theSeedType)
 	case SeedType::SEED_IMITATER:
 		return mPlayerInfo->mPurchases[StoreItem::STORE_ITEM_PLANT_IMITATER] > 0;
 	default:
-		if (theSeedType >= SeedType::SEED_PRIMAL_SUNFLOWER && theSeedType <= SeedType::SEED_PRIMAL_WALLNUT)
+		if (theSeedType >= SeedType::SEED_PRIMAL_SUNFLOWER && theSeedType <= SeedType::SEED_PERFUME_SHROOM)
 			return Cheats_PrimalUnlocked(this, theSeedType);   // PvZ 1.5: won in Jurassic Marsh
 		if (Family_IsNewPlant(theSeedType))   // PvZ 1.5: Iceberg Lettuce and the mints come from the store
 			return mPlayerInfo->mPurchases[Family_StoreItemForSeed(theSeedType)] > 0;

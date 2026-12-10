@@ -1443,7 +1443,7 @@ const char* PlantFood_AlmanacText(SeedType theSeedType)
     case SeedType::SEED_PRIMAL_SUNFLOWER: return "makes 150 sun";
     case SeedType::SEED_PRIMAL_PEASHOOTER: return "rapid-fires heavy peas that knock zombies back";
     case SeedType::SEED_PRIMAL_POTATOMINE: return "arms at once, plants 2 more armed mines, bigger blast";
-    case SeedType::SEED_PRIMAL_WALLNUT: return "armor that doubles its health";
+    case SeedType::SEED_PERFUME_SHROOM: return "goes off as soon as it is planted";
     case SeedType::SEED_MEGA_CHOMPER: return "swallows the 3 closest zombies";
     default:                            return nullptr;
     }

@@ -9,7 +9,8 @@
 //    Level 2  Primal Peashooter   - heavy peas (double damage) that always knock zombies back
 //    Level 3  Primal Potato Mine  - arms 3 times as fast, bigger blast, and a new Potato Mine
 //                                   pops up where it blew
-//    Level 4  Primal Wall-nut     - twice as tough as a Wall-nut
+//    Level 4  Perfume-shroom      - when planted, hypnotizes every zombie and dinosaur in its lane
+//                                   (hypnotized dinosaurs stampede down the lane, trampling zombies)
 //    Level 5  Mega Chomper goes on sale in Crazy Dave's shop: chews 4 times as fast, and
 //             bites the zombies he can't swallow (like Gargantuars) for 10 times the damage
 //
@@ -26,7 +27,8 @@ namespace Sexy { class Color; }
 
 SeedType        Primal_BaseSeed(SeedType theSeedType);              // SEED_NONE if it isn't one of them
 bool            Primal_Is(const Plant* thePlant, SeedType theSpecial);
-void            Primal_Setup(Plant* thePlant);                      // health, arming time
+void            Primal_Setup(Plant* thePlant);                      // arming time
+void            Primal_Planted(Plant* thePlant);                    // Board::AddPlant: the Perfume-shroom goes off
 bool            Primal_Tint(const Plant* thePlant, Sexy::Color& theColor);
 bool            Primal_SeedTint(SeedType theSeedType, Sexy::Color& theColor);
 void            Primal_OnFire(Plant* thePlant, Projectile* theProjectile);

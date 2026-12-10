@@ -31,6 +31,7 @@
 #include "Plant.h"
 #include "Zombie.h"
 #include "DinoMarsh.h"
+#include "Primal.h"   // PvZ 1.5
 #include "Cutscene.h"
 #include "GridItem.h"
 #include "Challenge.h"
@@ -2129,6 +2130,7 @@ Plant* Board::AddPlant(int theGridX, int theGridY, SeedType theSeedType, SeedTyp
 		MegaThreepeater_Setup(aPlant);
 	DoPlantingEffects(theGridX, theGridY, aPlant);
 	mChallenge->PlantAdded(aPlant);
+	Primal_Planted(aPlant);   // PvZ 1.5: a Perfume-shroom goes off at once
 
 	int aSunPlantsCount = CountPlantByType(SeedType::SEED_SUNSHROOM) + CountPlantByType(SeedType::SEED_SUNFLOWER);
 	if (aSunPlantsCount > mMaxSunPlants)

@@ -2,7 +2,10 @@
 #include "Board.h"
 #include "Plant.h"
 #include "Projectile.h"
+#include "Zombie.h"
+#include "DinoMarsh.h"
 #include "../LawnApp.h"
+#include "../Resources.h"
 #include "graphics/Graphics.h"
 #include <algorithm>
 
@@ -15,7 +18,7 @@ SeedType Primal_BaseSeed(SeedType theSeedType)
     case SeedType::SEED_PRIMAL_SUNFLOWER:   return SeedType::SEED_SUNFLOWER;
     case SeedType::SEED_PRIMAL_PEASHOOTER:  return SeedType::SEED_PEASHOOTER;
     case SeedType::SEED_PRIMAL_POTATOMINE:  return SeedType::SEED_POTATOMINE;
-    case SeedType::SEED_PRIMAL_WALLNUT:     return SeedType::SEED_WALLNUT;
+    case SeedType::SEED_PERFUME_SHROOM:     return SeedType::SEED_HYPNOSHROOM;
     case SeedType::SEED_MEGA_CHOMPER:       return SeedType::SEED_CHOMPER;
     default:                                return SeedType::SEED_NONE;
     }
@@ -28,14 +31,37 @@ bool Primal_Is(const Plant* thePlant, SeedType theSpecial)
 
 void Primal_Setup(Plant* thePlant)
 {
-    if (Primal_Is(thePlant, SeedType::SEED_PRIMAL_WALLNUT))
-        thePlant->mPlantHealth = 8000;
-    else if (Primal_Is(thePlant, SeedType::SEED_PRIMAL_POTATOMINE) && thePlant->IsInPlay())
+    if (Primal_Is(thePlant, SeedType::SEED_PRIMAL_POTATOMINE) && thePlant->IsInPlay())
         thePlant->mStateCountdown = 500;   // 5 seconds instead of 15
+}
+
+// Danny: the Perfume-shroom hypnotizes every zombie and dinosaur in its lane, then it's used up
+void Primal_Planted(Plant* thePlant)
+{
+    if (!Primal_Is(thePlant, SeedType::SEED_PERFUME_SHROOM) || thePlant->mBoard == nullptr || !thePlant->IsOnBoard())
+        return;
+    Board* aBoard = thePlant->mBoard;
+    for (Zombie* aZombie : aBoard->mZombies)
+    {
+        if (aZombie->mDead || aZombie->IsDeadOrDying() || aZombie->mMindControlled || aZombie->mRow != thePlant->mRow)
+            continue;
+        if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+            continue;
+        aZombie->StartMindControlled();
+    }
+    DinoMarsh_HypnoLane(aBoard, thePlant->mRow);
+    thePlant->mApp->PlaySample(SOUND_MINDCONTROLLED);
+    thePlant->mApp->AddPvzpParticle(thePlant->mX + 40, thePlant->mY + 40, thePlant->mRenderOrder + 1, ParticleEffect::PARTICLE_FUMECLOUD);
+    thePlant->Die();
 }
 
 bool Primal_SeedTint(SeedType theSeedType, Color& theColor)
 {
+    if (theSeedType == SeedType::SEED_PERFUME_SHROOM)
+    {
+        theColor = Color(255, 150, 225);   // perfume pink
+        return true;
+    }
     if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
     {
         theColor = Color(150, 110, 200);   // dark purple
@@ -100,7 +126,7 @@ const char* Primal_ToolTip(SeedType theSeedType)
     case SeedType::SEED_PRIMAL_SUNFLOWER:   return "Makes big suns worth 50";
     case SeedType::SEED_PRIMAL_PEASHOOTER:  return "Heavy peas that do double damage\nand knock zombies back";
     case SeedType::SEED_PRIMAL_POTATOMINE:  return "Arms fast, blows up bigger, and a new\nPotato Mine pops up where it blew";
-    case SeedType::SEED_PRIMAL_WALLNUT:     return "Twice as tough as a Wall-nut";
+    case SeedType::SEED_PERFUME_SHROOM:     return "Hypnotizes every zombie and\ndinosaur in its lane";
     case SeedType::SEED_MEGA_CHOMPER:       return "Chews 4 times as fast, and bites\nGargantuars for huge damage";
     default:                                return nullptr;
     }

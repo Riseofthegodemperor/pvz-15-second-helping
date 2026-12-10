@@ -310,7 +310,7 @@ static const char* kJurassicInfo[NUM_JURASSIC_LEVELS] = {
     "The herd comes from wave 2 and stays longer.",
     "The herd comes every 2 waves. Good luck!" };
 static const char* kJurassicReward[NUM_JURASSIC_LEVELS] = {
-    "PRIMAL SUNFLOWER", "PRIMAL PEASHOOTER", "PRIMAL POTATO MINE", "PRIMAL WALL-NUT", "MEGA CHOMPER (shop)" };
+    "PRIMAL SUNFLOWER", "PRIMAL PEASHOOTER", "PRIMAL POTATO MINE", "PERFUME-SHROOM", "MEGA CHOMPER (shop)" };
 // PvZ 1.5: how many Jurassic Marsh levels are beaten (you have to beat them in order)
 static const int PURCHASE_JURASSIC_BEATEN = 76;     // PlayerInfo::mPurchases slot
 int Cheats_JurassicBeaten(LawnApp* theApp)
@@ -322,7 +322,7 @@ int Cheats_JurassicBeaten(LawnApp* theApp)
 bool Cheats_PrimalUnlocked(LawnApp* theApp, SeedType theSeedType)
 {
     int aLevel = theSeedType == SeedType::SEED_PRIMAL_SUNFLOWER ? 1 : theSeedType == SeedType::SEED_PRIMAL_PEASHOOTER ? 2 :
-        theSeedType == SeedType::SEED_PRIMAL_POTATOMINE ? 3 : theSeedType == SeedType::SEED_PRIMAL_WALLNUT ? 4 : 0;
+        theSeedType == SeedType::SEED_PRIMAL_POTATOMINE ? 3 : theSeedType == SeedType::SEED_PERFUME_SHROOM ? 4 : 0;
     return aLevel > 0 && Cheats_JurassicBeaten(theApp) >= aLevel;
 }
 
@@ -702,7 +702,7 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
             "You unlocked the PRIMAL SUNFLOWER: it makes big suns worth 50!",
             "You unlocked the PRIMAL PEASHOOTER: heavy peas that knock zombies back!",
             "You unlocked the PRIMAL POTATO MINE: it arms fast, blows up bigger and leaves a new Potato Mine!",
-            "You unlocked the PRIMAL WALL-NUT: twice as tough as a Wall-nut!",
+            "You unlocked the PERFUME-SHROOM: it hypnotizes every zombie AND dinosaur in its lane!",
             "The MEGA CHOMPER is now in Crazy Dave's shop!" };
         if (aFirst)
             aMessage = std::format("You beat Jurassic Marsh {}: {}! {}", aLevel, aName, kUnlockText[aLevel - 1]);
