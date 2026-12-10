@@ -1368,11 +1368,11 @@ class MoreMenuWidget : public Widget
 {
 public:
     enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC };
-    // main page buttons: Sandbox, Challenges, Jurassic Marsh, and Extra Levels once Sky City is beaten
-    enum MainId { MAIN_SANDBOX, MAIN_CHALLENGES, MAIN_JURASSIC, MAIN_EXTRA };
+    // Extra Levels has two tabs: the Sky levels (PAGE_EXTRA) and Jurassic Marsh (PAGE_JURASSIC)
+    static Rect ExtraTabRect(int i) { return Rect(232 + i * 170, 108, 166, 38); }
     static constexpr int kNumExtraLevels = 5;
     static Rect ExtraLevelButton(int i) { return Rect(170, 158 + i * 60, 460, 54); }
-    int NumMainButtons() const { return SkyCityBeaten(mApp) ? 4 : 3; }
+    int NumMainButtons() const { return SkyCityBeaten(mApp) ? 3 : 2; }
     static Rect JurassicLevelButton(int i) { return Rect(170, 170 + i * 60, 460, 54); }
 
     LawnApp*    mApp;
@@ -1387,9 +1387,9 @@ public:
     static Rect BackRect()       { return Rect(300, 462, 200, 48); }
     Rect MainButton(int i) const
     {
-        if (NumMainButtons() == 4)
-            return Rect(250, 154 + i * 74, 300, 52);
-        return Rect(250, 160 + i * 96, 300, 66);
+        if (NumMainButtons() == 3)
+            return Rect(250, 160 + i * 96, 300, 66);
+        return Rect(250, 175 + i * 120, 300, 70);
     }
     static Rect ChallengeButton(int i) { return Rect(144 + (i % 3) * 172, 152 + (i / 3) * 98, 166, 92); }
     static constexpr int kNumChallenges = CHALLENGE_SKY_CITY + 1;   // the cards (Extra Levels have their own page), Dino Marsh last
@@ -1542,20 +1542,38 @@ public:
         if (mPage == PAGE_MAIN)
         {
             PvzpDrawString(g, "MORE", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
-            const char* aNames[4] = { "SANDBOX", "CHALLENGES", "JURASSIC MARSH", "EXTRA LEVELS" };
-            const char* aInfo[4] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Dinosaur levels on the marsh", "New levels with new rewards" };
-            bool aSmall = NumMainButtons() == 4;
+            const char* aNames[3] = { "SANDBOX", "CHALLENGES", "EXTRA LEVELS" };
+            const char* aInfo[3] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Sky City and Jurassic Marsh levels" };
             for (int i = 0; i < NumMainButtons(); i++)
             {
                 Rect aRect = MainButton(i);
                 DrawWoodButton(g, aRect, Over(aRect));
-                PvzpDrawString(g, aNames[i], aRect.mX + aRect.mWidth / 2, aRect.mY + (aSmall ? 37 : 44), FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
-                PvzpDrawString(g, aInfo[i], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + (aSmall ? 16 : 18), aSmall ? FONT_BRIANNETOD12 : FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
+                PvzpDrawString(g, aNames[i], aRect.mX + aRect.mWidth / 2, aRect.mY + 44, FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
+                PvzpDrawString(g, aInfo[i], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + (NumMainButtons() == 3 ? 18 : 22), FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
             }
+        }
+        if (mPage == PAGE_EXTRA || mPage == PAGE_JURASSIC)
+        {
+            // PvZ 1.5: the two Extra Levels tabs
+            const char* aTabs[2] = { "SKY CITY", "JURASSIC MARSH" };
+            for (int t = 0; t < 2; t++)
+            {
+                Rect aRect = ExtraTabRect(t);
+                bool aOn = (t == 0) == (mPage == PAGE_EXTRA);
+                DrawWoodButton(g, aRect, aOn || Over(aRect));
+                if (!aOn)
+                {
+                    g->SetColor(Color(0, 0, 0, 110));
+                    g->FillRect(aRect);
+                }
+                PvzpDrawString(g, aTabs[t], aRect.mX + aRect.mWidth / 2, aRect.mY + 26, FONT_HOUSEOFTERROR20, aOn ? aGold : Color(180, 170, 150), DS_ALIGN_CENTER);
+            }
+        }
+        if (mPage == PAGE_MAIN)
+        {
         }
         else if (mPage == PAGE_JURASSIC)
         {
-            PvzpDrawString(g, "JURASSIC MARSH", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
             for (int i = 0; i < NUM_JURASSIC_LEVELS; i++)
             {
                 Rect aRect = JurassicLevelButton(i);
@@ -1567,7 +1585,6 @@ public:
         }
         else if (mPage == PAGE_EXTRA)
         {
-            PvzpDrawString(g, "EXTRA LEVELS", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
             for (int i = 0; i < kNumExtraLevels; i++)
             {
                 Rect aRect = ExtraLevelButton(i);
@@ -1717,16 +1734,16 @@ public:
                 mApp->PlaySample(SOUND_TAP);
                 mPage = PAGE_CHALLENGES;
             }
-            else if (MainButton(MAIN_JURASSIC).Contains(x, y))
-            {
-                mApp->PlaySample(SOUND_TAP);
-                mPage = PAGE_JURASSIC;
-            }
-            else if (NumMainButtons() == 4 && MainButton(MAIN_EXTRA).Contains(x, y))
+            else if (NumMainButtons() == 3 && MainButton(2).Contains(x, y))
             {
                 mApp->PlaySample(SOUND_TAP);
                 mPage = PAGE_EXTRA;
             }
+        }
+        else if ((mPage == PAGE_EXTRA || mPage == PAGE_JURASSIC) && (ExtraTabRect(0).Contains(x, y) || ExtraTabRect(1).Contains(x, y)))
+        {
+            mApp->PlaySample(SOUND_TAP);
+            mPage = ExtraTabRect(0).Contains(x, y) ? PAGE_EXTRA : PAGE_JURASSIC;
         }
         else if (mPage == PAGE_JURASSIC)
         {
