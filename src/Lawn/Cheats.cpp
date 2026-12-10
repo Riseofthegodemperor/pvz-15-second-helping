@@ -4130,11 +4130,47 @@ Plant* Cheats_ProjectileEnemyPlant(Projectile* theProjectile)
     return FindEnemyPlantInRect(theProjectile->mBoard, theProjectile->mRow, theProjectile->GetProjectileRect(), aHypnoShot, 8);
 }
 
+// PvZ 1.5: a knockback pea shoves an enemy (hypnotized or not) plant one tile back, with everything on its tile.
+// With no room behind it (another plant, or the edge of the lawn) it's knocked right off the map.
+static void KnockBackPlant(Projectile* theProjectile, Plant* thePlant)
+{
+    Board* aBoard = thePlant->mBoard;
+    int aRow = thePlant->mRow, aCol = thePlant->mPlantCol;
+    bool aGoingLeft = (theProjectile->mMotionType == ProjectileMotion::MOTION_BACKWARDS) != theProjectile->mCheatReversed;
+    int aTo = aCol + (aGoingLeft ? -1 : 1);
+    bool aRoom = aTo >= 0 && aTo < MAX_GRID_SIZE_X;
+    if (aRoom)
+    {
+        for (Plant* aPlant : aBoard->mPlants)
+            if (!aPlant->mDead && aPlant->mRow == aRow && aPlant->mPlantCol == aTo)
+                aRoom = false;
+    }
+    if (aRoom && aBoard->GetGridItemAt(GridItemType::GRIDITEM_GRAVESTONE, aTo, aRow) != nullptr)
+        aRoom = false;
+    for (Plant* aPlant : aBoard->mPlants)
+    {
+        if (aPlant->mDead || aPlant->mRow != aRow || aPlant->mPlantCol != aCol)
+            continue;
+        if (!aRoom)
+        {
+            aBoard->mApp->AddPvzpParticle(aPlant->mX + 40, aPlant->mY + 60, static_cast<int>(RenderLayer::RENDER_LAYER_TOP), ParticleEffect::PARTICLE_PLANTING);
+            aPlant->Die();
+            continue;
+        }
+        aPlant->mPlantCol = aTo;
+        aPlant->mX += aGoingLeft ? -80 : 80;
+        aPlant->mRenderOrder = aPlant->CalcRenderOrder();
+    }
+    aBoard->mApp->PlayFoley(FoleyType::FOLEY_THUMP);
+}
+
 void Cheats_HitPlant(Projectile* theProjectile, Plant* thePlant)
 {
     thePlant->mPlantHealth -= theProjectile->GetProjectileDef().mDamage;
     thePlant->mEatenFlashCountdown = std::max(thePlant->mEatenFlashCountdown, 25);
     theProjectile->mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
+    if (theProjectile->mKnockback && gChallenge.mType != CHALLENGE_FRIENDLY_FIRE && thePlant->mPlantHealth > 0 && !IsNeutralPlant(thePlant))
+        KnockBackPlant(theProjectile, thePlant);
     theProjectile->Die();
 }
 
