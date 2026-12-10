@@ -55,15 +55,15 @@ static Image* DinoImage(LawnApp* theApp)
 enum DinoType { DINO_RAPTOR, DINO_STEGO, DINO_PTERO, DINO_TREX, DINO_ANKY, NUM_DINO_TYPES };
 
 static const int DINO_FIRST_WAVE = 3;        // the first herd comes with wave 3...
-static const int DINO_WAVE_GAP = 5;          // ...then every 5 waves (PvZ 1.5: was 4, Danny found the dinos too strong)
-static const int DINO_MAX_STAY = 3000;       // 30 seconds: whoever's still here then wanders off
+static const int DINO_WAVE_GAP = 4;          // ...then every 4 waves
+static const int DINO_MAX_STAY = 4500;       // 45 seconds: whoever's still here then wanders off
 
 // Jurassic Marsh 1 is the easy one: the herd comes with waves 4 and 10, does less and leaves sooner
 static bool Easy() { return Cheats_JurassicLevel() == 1; }
 // Jurassic Marsh levels 2-5 (PvZ 1.5): the herd comes sooner and more often each level
 static int FirstWave() { int l = Cheats_JurassicLevel(); return Easy() ? 4 : l >= 4 ? 2 : DINO_FIRST_WAVE; }
-static int WaveGap()   { int l = Cheats_JurassicLevel(); return Easy() ? 6 : l == 5 ? 3 : l >= 3 ? 4 : DINO_WAVE_GAP; }
-static int MaxStay()   { int l = Cheats_JurassicLevel(); return Easy() ? 2000 : l >= 4 ? 4000 : DINO_MAX_STAY; }
+static int WaveGap()   { int l = Cheats_JurassicLevel(); return Easy() ? 6 : l == 5 ? 2 : l >= 3 ? 3 : DINO_WAVE_GAP; }
+static int MaxStay()   { int l = Cheats_JurassicLevel(); return Easy() ? 3000 : l >= 4 ? 6000 : DINO_MAX_STAY; }
 static int Limit(int theNormal, int theEasy) { return Easy() ? theEasy : theNormal; }
 static const int DINO_ARRIVE_TICKS = 50;
 static const int DINO_LEAVE_TICKS = 80;
@@ -270,11 +270,6 @@ static void SpawnHerd(Board* theBoard)
     int aTypes[NUM_DINO_TYPES] = { DINO_RAPTOR, DINO_STEGO, DINO_PTERO, DINO_TREX, DINO_ANKY };
     for (int i = NUM_DINO_TYPES - 1; i > 0; i--)
         std::swap(aTypes[i], aTypes[Sexy::Rand(i + 1)]);
-    // PvZ 1.5 (Danny: too strong): only 3 dinosaurs come, in random lanes, not one in every lane
-    for (int i = static_cast<int>(aRows.size()) - 1; i > 0; i--)
-        std::swap(aRows[i], aRows[Sexy::Rand(i + 1)]);
-    if (aRows.size() > 3)
-        aRows.resize(3);
 
     for (size_t i = 0; i < aRows.size(); i++)
     {
@@ -318,14 +313,14 @@ static void UpdateRaptor(Board* theBoard, Dino& theDino)
         float aGap = std::fabs(aZombie->mPosX + 40.0f - (theDino.mX + 40.0f));
         if (aGap > 60.0f)
             continue;
-        int aTo = std::max(ZombieCol(aZombie) - 4, 2);   // up to 4 tiles, never past the 3rd column
+        int aTo = std::max(ZombieCol(aZombie) - 2, 3);   // PvZ 1.5 (Danny: too strong): up to 2 tiles, never past the 4th column
         if (aTo >= ZombieCol(aZombie))
             continue;
         Launch(theBoard, aZombie, aTo, theDino.mRow, 35, 70.0f);
         theBoard->mApp->PlaySample(SOUND_BONK);
         theDino.mAction = 25;
-        theDino.mCooldown = 180;
-        if (++theDino.mDone >= Limit(3, 2))
+        theDino.mCooldown = 120;
+        if (++theDino.mDone >= Limit(5, 3))
             Leave(theDino);
         return;
     }
@@ -338,7 +333,7 @@ static void UpdateStego(Board* theBoard, Dino& theDino)
     std::vector<Zombie*> aCaught;
     for (Zombie* aZombie : theBoard->mZombies)
     {
-        if (aCaught.size() >= 3)
+        if (aCaught.size() >= 2)   // PvZ 1.5: 2 at a time (was 3)
             break;
         if (aZombie->mRow != theDino.mRow || !CanGrab(theBoard, aZombie))
             continue;
@@ -360,13 +355,13 @@ static void UpdateStego(Board* theBoard, Dino& theDino)
     for (Zombie* aZombie : aCaught)
     {
         int aToRow = aRows[Sexy::Rand(static_cast<int>(aRows.size()))];
-        int aToCol = 3 + Sexy::Rand(std::max(1, aDinoCol - 3));   // the 4th column at the closest
+        int aToCol = 4 + Sexy::Rand(std::max(1, aDinoCol - 4));   // the 5th column at the closest (PvZ 1.5: was the 4th)
         Launch(theBoard, aZombie, aToCol, aToRow, 45, 110.0f, 40);   // snared for a moment, then flung
     }
     theBoard->mApp->PlaySample(SOUND_SWING);
     theDino.mAction = 80;
-    theDino.mCooldown = 330;
-    if (++theDino.mDone >= Limit(2, 1))
+    theDino.mCooldown = 220;
+    if (++theDino.mDone >= Limit(3, 2))
         Leave(theDino);
 }
 
@@ -389,8 +384,8 @@ static void UpdatePtero(Board* theBoard, Dino& theDino)
             return;
         }
         theDino.mCarrying = ZombieID::ZOMBIEID_NULL;
-        theDino.mCooldown = 300;
-        if (theDino.mDone >= Limit(2, 1))
+        theDino.mCooldown = 200;
+        if (theDino.mDone >= Limit(3, 2))
             Leave(theDino);
         return;
     }
@@ -414,8 +409,8 @@ static void UpdatePtero(Board* theBoard, Dino& theDino)
     }
     if (aBest == nullptr)
         return;
-    Launch(theBoard, aBest, 0, theDino.mRow, 110, 140.0f);
-    gFlights.back().mTurnAround = true;   // dropped on the first tile, facing the wrong way
+    Launch(theBoard, aBest, 2, theDino.mRow, 110, 140.0f);
+    gFlights.back().mTurnAround = true;   // dropped on the 3rd tile (PvZ 1.5: was the 1st), facing the wrong way
     theDino.mCarrying = theBoard->ZombieGetID(aBest);
     theBoard->mApp->PlaySample(SOUND_BOING);
     theDino.mDone++;
@@ -481,24 +476,24 @@ static void UpdateAnky(Board* theBoard, Dino& theDino)
             gFlights.back().mPushCol = aPlantCol;                            // ...shoving it back a tile
         }
         else
-            Launch(theBoard, aZombie, 1, theDino.mRow, 35, 30.0f);           // nothing in the way: the 2nd column
+            Launch(theBoard, aZombie, 3, theDino.mRow, 35, 30.0f);           // nothing in the way: the 4th column (PvZ 1.5: was the 2nd)
         theBoard->mApp->PlaySample(SOUND_SWING);
         theDino.mAction = 30;
-        theDino.mCooldown = 135;
-        if (++theDino.mDone >= Limit(4, 3))
+        theDino.mCooldown = 90;
+        if (++theDino.mDone >= Limit(6, 4))
             Leave(theDino);
         return;
     }
 
-    // plants on the 8th and 9th columns get shoved toward the house, zombies or not
-    for (int aCol = 8; aCol >= 7; aCol--)
+    // plants on the 9th column get shoved toward the house, zombies or not
+    for (int aCol = 8; aCol >= 8; aCol--)   // PvZ 1.5: only the 9th column now
     {
         if (TileHasPlant(theBoard, aCol, theDino.mRow))
         {
             PushTile(theBoard, aCol, theDino.mRow);
             theBoard->mApp->PlaySample(SOUND_SWING);
             theDino.mAction = 30;
-            theDino.mCooldown = 225;
+            theDino.mCooldown = 150;
             return;
         }
     }
@@ -562,7 +557,7 @@ static void UpdateRoared(Board* theBoard)
         }
         bool aSlowed = aZombie->mChilledCounter > 0 || aZombie->mIceTrapCounter > 0 || aZombie->mButteredCounter > 0;
         if (!aSlowed && !InFlight(theBoard, aZombie) && aZombie->mZombieHeight == ZombieHeight::HEIGHT_ZOMBIE_NORMAL)
-            aZombie->mPosX += aZombie->IsWalkingBackwards() ? 0.35f : -0.35f;   // about twice as fast
+            aZombie->mPosX += aZombie->IsWalkingBackwards() ? 0.18f : -0.18f;   // about 1.5 times as fast (PvZ 1.5: was twice)
         i++;
     }
 }
