@@ -146,6 +146,8 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     aBuy[STORE_ITEM_PLANT_MEGA_GATLING] = 1;
     aBuy[STORE_ITEM_PLANT_MEGA_DOOM] = 1;
     aBuy[STORE_ITEM_PLANT_MEGA_THREEPEATER] = 1;
+    aBuy[76] = 5;      // PvZ 1.5: every Jurassic Marsh level beaten (the Primal plants)
+    aBuy[STORE_ITEM_PLANT_MEGA_CHOMPER] = 1;
     aBuy[STORE_ITEM_BONUS_LAWN_MOWER] = 2;
     aBuy[STORE_ITEM_GOLD_WATERINGCAN] = 1;
     aBuy[STORE_ITEM_FERTILIZER] = PURCHASE_COUNT_OFFSET + 20;
@@ -297,10 +299,32 @@ static bool DinoMarshBeaten(LawnApp* theApp)
 {
     return theApp && theApp->mPlayerInfo && theApp->mPlayerInfo->mPurchases[PURCHASE_DINO_MARSH_BEATEN] > 0;
 }
-static const int NUM_JURASSIC_LEVELS = 1;
-static const int JURASSIC_LEVEL = 4;       // level 1: waves and zombies like level 1-4 (10 waves, five lanes)
-static const char* kJurassicNames[NUM_JURASSIC_LEVELS] = { "First Steps" };
-static const char* kJurassicInfo[NUM_JURASSIC_LEVELS] = { "Easy: 10 waves. The dinosaurs come twice and leave sooner." };
+static const int NUM_JURASSIC_LEVELS = 5;
+// the Adventure level each one plays like (its waves and zombies): 1-4, 1-6, 1-7, 1-8, 1-9
+static const int kJurassicAdventure[NUM_JURASSIC_LEVELS] = { 4, 6, 7, 8, 9 };
+static const char* kJurassicNames[NUM_JURASSIC_LEVELS] = { "First Steps", "Raptor Run", "Stampede", "Tar Pits", "Extinction" };
+static const char* kJurassicInfo[NUM_JURASSIC_LEVELS] = {
+    "Easy: the dinosaurs come twice and leave sooner.",
+    "The full herd, every 4 waves.",
+    "The herd comes every 3 waves.",
+    "The herd comes from wave 2 and stays longer.",
+    "The herd comes every 2 waves. Good luck!" };
+static const char* kJurassicReward[NUM_JURASSIC_LEVELS] = {
+    "PRIMAL SUNFLOWER", "PRIMAL PEASHOOTER", "PRIMAL POTATO MINE", "PRIMAL WALL-NUT", "MEGA CHOMPER (shop)" };
+// PvZ 1.5: how many Jurassic Marsh levels are beaten (you have to beat them in order)
+static const int PURCHASE_JURASSIC_BEATEN = 76;     // PlayerInfo::mPurchases slot
+int Cheats_JurassicBeaten(LawnApp* theApp)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr)
+        return 0;
+    return std::clamp(static_cast<int>(theApp->mPlayerInfo->mPurchases[PURCHASE_JURASSIC_BEATEN]), 0, NUM_JURASSIC_LEVELS);
+}
+bool Cheats_PrimalUnlocked(LawnApp* theApp, SeedType theSeedType)
+{
+    int aLevel = theSeedType == SeedType::SEED_PRIMAL_SUNFLOWER ? 1 : theSeedType == SeedType::SEED_PRIMAL_PEASHOOTER ? 2 :
+        theSeedType == SeedType::SEED_PRIMAL_POTATOMINE ? 3 : theSeedType == SeedType::SEED_PRIMAL_WALLNUT ? 4 : 0;
+    return aLevel > 0 && Cheats_JurassicBeaten(theApp) >= aLevel;
+}
 
 int Cheats_JurassicLevel()
 {
@@ -664,7 +688,27 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
             aMessage = std::format("You beat Sky {}: {} again!", aLevel, aName);
     }
     else if (Cheats_JurassicLevel() > 0)
-        aMessage = std::format("You beat Jurassic Marsh {}: {}!", Cheats_JurassicLevel(), kJurassicNames[Cheats_JurassicLevel() - 1]);
+    {
+        // PvZ 1.5: each level beaten for the first time gives its plant (level 5: the Mega Chomper in the shop)
+        int aLevel = Cheats_JurassicLevel();
+        const char* aName = kJurassicNames[aLevel - 1];
+        bool aFirst = theApp->mPlayerInfo && Cheats_JurassicBeaten(theApp) < aLevel;
+        if (aFirst)
+        {
+            theApp->mPlayerInfo->mPurchases[PURCHASE_JURASSIC_BEATEN] = aLevel;
+            theApp->mPlayerInfo->SaveDetails();
+        }
+        static const char* kUnlockText[NUM_JURASSIC_LEVELS] = {
+            "You unlocked the PRIMAL SUNFLOWER: it makes big suns worth 50!",
+            "You unlocked the PRIMAL PEASHOOTER: heavy peas that knock zombies back!",
+            "You unlocked the PRIMAL POTATO MINE: it arms fast, blows up bigger and leaves a new Potato Mine!",
+            "You unlocked the PRIMAL WALL-NUT: twice as tough as a Wall-nut!",
+            "The MEGA CHOMPER is now in Crazy Dave's shop!" };
+        if (aFirst)
+            aMessage = std::format("You beat Jurassic Marsh {}: {}! {}", aLevel, aName, kUnlockText[aLevel - 1]);
+        else
+            aMessage = std::format("You beat Jurassic Marsh {}: {} again!", aLevel, aName);
+    }
     else if (gChallenge.mType == CHALLENGE_DINO_MARSH)
     {
         bool aFirst = theApp->mPlayerInfo && !DinoMarshBeaten(theApp);
@@ -1392,7 +1436,7 @@ public:
     static Rect ExtraLevelButton(int i) { return Rect(170, 158 + i * 60, 460, 54); }
     int NumMainButtons() const { return SkyCityBeaten(mApp) || DinoMarshBeaten(mApp) ? 3 : 2; }
     bool ExtraTabOpen(int i) const { return i == 0 ? SkyCityBeaten(mApp) : DinoMarshBeaten(mApp); }
-    static Rect JurassicLevelButton(int i) { return Rect(170, 170 + i * 60, 460, 54); }
+    static Rect JurassicLevelButton(int i) { return Rect(150, 150 + i * 56, 500, 52); }
 
     LawnApp*    mApp;
     int         mPage = PAGE_MAIN;
@@ -1601,12 +1645,27 @@ public:
         }
         else if (mPage == PAGE_JURASSIC)
         {
+            int aBeatenCount = Cheats_JurassicBeaten(mApp);
             for (int i = 0; i < NUM_JURASSIC_LEVELS; i++)
             {
                 Rect aRect = JurassicLevelButton(i);
-                DrawWoodButton(g, aRect, Over(aRect));
-                PvzpDrawString(g, std::format("LEVEL {}: {}", i + 1, kJurassicNames[i]), aRect.mX + 14, aRect.mY + 24, FONT_HOUSEOFTERROR20, aCream, DS_ALIGN_LEFT);
-                PvzpDrawString(g, kJurassicInfo[i], aRect.mX + 14, aRect.mY + 44, FONT_BRIANNETOD12, Color(255, 235, 190), DS_ALIGN_LEFT);
+                bool aOpen = i <= aBeatenCount;
+                DrawWoodButton(g, aRect, aOpen && Over(aRect));
+                if (!aOpen)
+                {
+                    g->SetColor(Color(0, 0, 0, 120));
+                    g->FillRect(aRect);
+                }
+                Color aText = aOpen ? aCream : Color(150, 140, 120);
+                PvzpDrawString(g, std::format("LEVEL {}: {}", i + 1, kJurassicNames[i]), aRect.mX + 14, aRect.mY + 22, FONT_HOUSEOFTERROR20, aText, DS_ALIGN_LEFT);
+                PvzpDrawString(g, aOpen ? kJurassicInfo[i] : std::format("Beat level {} to open", i).c_str(), aRect.mX + 14, aRect.mY + 42, FONT_BRIANNETOD12,
+                    aOpen ? Color(255, 235, 190) : Color(170, 160, 140), DS_ALIGN_LEFT);
+                if (i < aBeatenCount)
+                    PvzpDrawString(g, "BEATEN!", aRect.mX + aRect.mWidth - 14, aRect.mY + 22, FONT_BRIANNETOD16, Color(140, 255, 120), DS_ALIGN_RIGHT);
+                else if (!aOpen)
+                    PvzpDrawString(g, "LOCKED", aRect.mX + aRect.mWidth - 14, aRect.mY + 22, FONT_BRIANNETOD16, Color(200, 120, 100), DS_ALIGN_RIGHT);
+                PvzpDrawString(g, std::format("Reward: {}", kJurassicReward[i]), aRect.mX + aRect.mWidth - 14, aRect.mY + 42, FONT_BRIANNETOD12,
+                    Color(255, 215, 90), DS_ALIGN_RIGHT);
             }
             PvzpDrawString(g, "For the full challenge, play Dino Marsh in CHALLENGES.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
         }
@@ -1784,9 +1843,14 @@ public:
             {
                 if (!JurassicLevelButton(i).Contains(x, y))
                     continue;
+                if (i > Cheats_JurassicBeaten(mApp))
+                {
+                    mApp->PlaySample(SOUND_BUZZER);   // beat the one before first
+                    return;
+                }
                 mApp->PlaySample(SOUND_GRAVEBUTTON);
                 gChallenge.mPendingType = CHALLENGE_DINO_MARSH;
-                gChallenge.mPendingLevel = JURASSIC_LEVEL;
+                gChallenge.mPendingLevel = kJurassicAdventure[i];
                 gChallenge.mPendingExtraLevel = i + 1;
                 Cheats_CloseMoreMenu(mApp);
                 return;
@@ -2135,7 +2199,7 @@ static std::vector<int> ZombieBarEntries(int theTab)
 static bool IsUpgradeEntry(SeedType theSeed)
 {
     return Plant::IsUpgrade(theSeed) || theSeed == SeedType::SEED_MEGA_GATLING || theSeed == SeedType::SEED_MEGA_DOOM ||
-        theSeed == SeedType::SEED_MEGA_THREEPEATER;
+        theSeed == SeedType::SEED_MEGA_THREEPEATER || theSeed == SeedType::SEED_MEGA_CHOMPER;
 }
 
 static std::vector<int> PlantBankEntries(int theTab)

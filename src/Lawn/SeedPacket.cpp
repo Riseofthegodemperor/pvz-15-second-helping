@@ -34,6 +34,7 @@
 #include "misc/SexyMatrix.h"
 #include "../PvzpLib/PvzpCommon.h"
 #include "graphics/Graphics.h"
+#include "Primal.h"   // PvZ 1.5
 
 constexpr const int SLOT_MACHINE_TIME = 400;
 constexpr const int CONVEYOR_SPEED = 4;
@@ -340,7 +341,7 @@ void DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedTyp
 	bool aDrawSeedInMiddle = true;
 	float aOffsetX = 5.0f;
 	float aOffsetY = 8.0f;
-	switch (aSeedType)
+	switch (Primal_BaseSeed(aSeedType) != SeedType::SEED_NONE ? Primal_BaseSeed(aSeedType) : aSeedType)   // PvZ 1.5: Primal plants sit like their plain ones
 	{
 	case SeedType::SEED_TALLNUT:
 		aScale = 0.3f;

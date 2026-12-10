@@ -48,6 +48,7 @@
 #include <format>
 #include "ModArt.h"
 #include "MegaGatling.h"
+#include "Primal.h"   // PvZ 1.5
 #include "MegaDoom.h"
 
 extern const float MACADAMIA_SCALE = 0.55f;
@@ -284,6 +285,11 @@ constinit const PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
 	{ .mSeedType = SeedType::SEED_MEGA_GATLING,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_GATLINGPEA,    .mPacketIndex = 5,  .mSeedCost = 250, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "MEGA_GATLING" },
 	{ .mSeedType = SeedType::SEED_MEGA_DOOM,         .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_DOOMSHROOM,    .mPacketIndex = 20, .mSeedCost = 250, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "MEGA_DOOM" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_MEGA_THREEPEATER,  .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_THREEPEATER,   .mPacketIndex = 12, .mSeedCost = 325, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "MEGA_THREEPEATER" },   // PvZ 1.5
+	{ .mSeedType = SeedType::SEED_PRIMAL_SUNFLOWER,  .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_SUNFLOWER,     .mPacketIndex = 1,  .mSeedCost = 100, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 2500, .mPlantName = "PRIMAL_SUNFLOWER" },   // PvZ 1.5
+	{ .mSeedType = SeedType::SEED_PRIMAL_PEASHOOTER, .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_PEASHOOTER,    .mPacketIndex = 0,  .mSeedCost = 175, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "PRIMAL_PEASHOOTER" },   // PvZ 1.5
+	{ .mSeedType = SeedType::SEED_PRIMAL_POTATOMINE, .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_POTATOMINE,    .mPacketIndex = 37, .mSeedCost = 75,  .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "PRIMAL_POTATO_MINE" },   // PvZ 1.5
+	{ .mSeedType = SeedType::SEED_PRIMAL_WALLNUT,    .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 125, .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "PRIMAL_WALLNUT" },   // PvZ 1.5
+	{ .mSeedType = SeedType::SEED_MEGA_CHOMPER,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_CHOMPER,       .mPacketIndex = 31, .mSeedCost = 250, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "MEGA_CHOMPER" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_EXPLODE_O_NUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "EXPLODE_O_NUT" },
 	{ .mSeedType = SeedType::SEED_GIANT_WALLNUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "GIANT_WALLNUT" },
 	{ .mSeedType = SeedType::SEED_SPROUT,            .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_ZENGARDEN_SPROUT, .mPacketIndex = 33, .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "SPROUT" },
@@ -325,6 +331,11 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
     mSkyPot = (theSeedType == SeedType::SEED_SKY_POT);
     mMegaGatling = false;
     mMegaFusion = SeedType::SEED_NONE;
+    if (Primal_BaseSeed(theSeedType) != SeedType::SEED_NONE)
+    {
+        mMegaFusion = theSeedType;                    // PvZ 1.5: a Jurassic plant is its plain plant, marked (Primal.cpp)
+        theSeedType = Primal_BaseSeed(theSeedType);
+    }
     mSandboxBowling = false;
     mSandboxCardboard = false;
     mSandboxHypno = false;
@@ -716,6 +727,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	{
 		mPlantHealth *= 2;
 	}
+	Primal_Setup(this);   // PvZ 1.5: Primal Wall-nut health, Primal Potato Mine arming time
 	mPlantMaxHealth = mPlantHealth;
 
 	if (mSeedType != SeedType::SEED_FLOWERPOT && IsOnBoard())
@@ -1292,7 +1304,7 @@ void Plant::UpdateProductionPlant()
 		}
 		else if (mSeedType == SeedType::SEED_SUNFLOWER)
 		{
-			mBoard->AddCoin(mX, mY, CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);
+			mBoard->AddCoin(mX, mY, Primal_BigSun(this) ? CoinType::COIN_LARGESUN : CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);   // PvZ 1.5: Primal Sunflower
 		}
 		else if (mSeedType == SeedType::SEED_TWINSUNFLOWER)
 		{
@@ -2057,7 +2069,7 @@ void Plant::UpdateChomper()
 			if (doBite)
 			{
 				mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
-				aZombie->TakeDamage(40, 0U);
+				aZombie->TakeDamage(Primal_ChomperBiteDamage(this, 40), 0U);   // PvZ 1.5: Mega Chomper bites hard
 				mState = PlantState::STATE_CHOMPER_BITING_MISSED;
 			}
 			else if (doMiss)
@@ -2082,7 +2094,7 @@ void Plant::UpdateChomper()
 			}
 
 			mState = PlantState::STATE_CHOMPER_DIGESTING;
-			mStateCountdown = 4000;
+			mStateCountdown = Primal_ChomperDigestTime(this, 4000);   // PvZ 1.5: Mega Chomper chews faster
 		}
 	}
 	else if (mState == PlantState::STATE_CHOMPER_DIGESTING)
@@ -3035,6 +3047,13 @@ void Plant::UpdateReanimColor()
             aBodyReanim->mExtraAdditiveColor = aBodyReanim->mEnableExtraAdditiveDraw ? ColorAdd(aBodyReanim->mExtraAdditiveColor, aMegaAdd) : aMegaAdd;
             aBodyReanim->mEnableExtraAdditiveDraw = true;
         }
+    }
+
+    Color aPrimalColor;
+    if (Primal_Tint(this, aPrimalColor))
+    {
+        // PvZ 1.5: Primal plants are amber, the Mega Chomper dark purple
+        aBodyReanim->mColorOverride = Color(aPrimalColor.mRed, aPrimalColor.mGreen, aPrimalColor.mBlue, aBodyReanim->mColorOverride.mAlpha);
     }
 
     if (PlantFood_HasArmor(this))
@@ -4825,7 +4844,7 @@ void Plant::DoSpecial()
 		aPosY = mY + mHeight / 2;
 
 		mApp->PlaySample(SOUND_POTATO_MINE);
-		if (mBoard->KillAllZombiesInRadius(mRow, aPosX, aPosY, 60, 0, false, aDamageRangeFlags) >= 1)
+		if (mBoard->KillAllZombiesInRadius(mRow, aPosX, aPosY, Primal_PotatoRadius(this, 60), Primal_Is(this, SeedType::SEED_PRIMAL_POTATOMINE) ? 1 : 0, false, aDamageRangeFlags) >= 1)
 			ReportAchievement::GiveAchievement(mApp, Spudow, true);
 
 		int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, mRow, 0);
@@ -4833,6 +4852,7 @@ void Plant::DoSpecial()
 		mBoard->ShakeBoard(3, -4);
 
 		Die();
+		Primal_PotatoBlown(this);   // PvZ 1.5: a new Potato Mine pops up
 		break;
 	}
 	case SeedType::SEED_INSTANT_COFFEE:
@@ -5239,6 +5259,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
     Family_OnFire(this, aProjectile);
     MegaGatling_OnFire(this, aProjectile, theRow, thePlantWeapon);
     MegaThreepeater_OnFire(this, aProjectile, theRow);   // PvZ 1.5: knockback on top, fire on the bottom
+    Primal_OnFire(this, aProjectile);                    // PvZ 1.5: Primal Peashooter's heavy peas
 }
 
 Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
@@ -5559,6 +5580,8 @@ std::string Plant::GetToolTip(SeedType theSeedType)
 		return "Hurts zombies all around it a little,\nand gives 15 sun when it gets eaten";
 	if (theSeedType == SeedType::SEED_SKY_POT)
 		return "A Flower Pot with wings. Goes anywhere:\nopen sky, water or roof";
+	if (const char* aPrimalTip = Primal_ToolTip(theSeedType))
+		return aPrimalTip;   // PvZ 1.5
 	if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
 		return "Knockback peas on top, snow peas in the\nmiddle and fire peas on the bottom";
 	if (theSeedType == SeedType::SEED_MEGA_DOOM)

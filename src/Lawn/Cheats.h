@@ -131,6 +131,8 @@ bool                    Cheats_DragonDefeated();
 void                    Cheats_SetDragonDefeated();
 void                    Cheats_ResetChallengeBoard();
 int                     Cheats_ExtraLevelsBeaten(LawnApp* theApp);
+int                     Cheats_JurassicBeaten(LawnApp* theApp);                 // PvZ 1.5: Jurassic Marsh levels beaten (0-5)
+bool                    Cheats_PrimalUnlocked(LawnApp* theApp, SeedType theSeedType);   // PvZ 1.5: won in Jurassic Marsh
 void                    SkyCity_DrawAlmanacExtras(Sexy::Graphics* g, Zombie* theZombie, int theKind);   // 1 cloak, 2 imp attacker
 void                    SkyCity_DrawAlmanacIcon(Sexy::Graphics* g, int theX, int theY, int theKind);                       // 1..5 while playing an Extra Level, else 0
 int                     SkyCity_CloakDamage(Zombie* theZombie, int theDamage);   // returns the damage left over

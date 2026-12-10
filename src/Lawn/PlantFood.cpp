@@ -1440,6 +1440,11 @@ const char* PlantFood_AlmanacText(SeedType theSeedType)
     case SeedType::SEED_MOON_BEAN:      return "a moonburst that hits hard and drops sun";
     case SeedType::SEED_MEGA_DOOM:      return "grows him to full size at once";
     case SeedType::SEED_MEGA_THREEPEATER: return "rapid-fires in three lanes";
+    case SeedType::SEED_PRIMAL_SUNFLOWER: return "makes 150 sun";
+    case SeedType::SEED_PRIMAL_PEASHOOTER: return "rapid-fires heavy peas that knock zombies back";
+    case SeedType::SEED_PRIMAL_POTATOMINE: return "arms at once, plants 2 more armed mines, bigger blast";
+    case SeedType::SEED_PRIMAL_WALLNUT: return "armor that doubles its health";
+    case SeedType::SEED_MEGA_CHOMPER: return "swallows the 3 closest zombies";
     default:                            return nullptr;
     }
 }

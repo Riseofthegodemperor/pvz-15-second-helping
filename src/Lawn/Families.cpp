@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include "ModArt.h"
+#include "Primal.h"   // PvZ 1.5
 
 using namespace Sexy;
 
@@ -33,7 +34,9 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_SKYSHOOTER:
     case SeedType::SEED_MEGA_GATLING:
     case SeedType::SEED_MEGA_THREEPEATER:
+    case SeedType::SEED_PRIMAL_PEASHOOTER:
         return FAMILY_APPEASE;
+    case SeedType::SEED_PRIMAL_SUNFLOWER:
     case SeedType::SEED_SUNFLOWER:
     case SeedType::SEED_TWINSUNFLOWER:
     case SeedType::SEED_SUNSHROOM:
@@ -43,6 +46,7 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_POTATOMINE:
     case SeedType::SEED_DOOMSHROOM:
     case SeedType::SEED_MEGA_DOOM:
+    case SeedType::SEED_PRIMAL_POTATOMINE:
         return FAMILY_BOMBARD;
     case SeedType::SEED_WALLNUT:
     case SeedType::SEED_TALLNUT:
@@ -50,6 +54,7 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_GARLIC:
     case SeedType::SEED_MACADAMIA:
     case SeedType::SEED_SPINAPPLE:
+    case SeedType::SEED_PRIMAL_WALLNUT:
         return FAMILY_REINFORCE;
     case SeedType::SEED_SNOWPEA:
     case SeedType::SEED_ICESHROOM:
@@ -58,6 +63,7 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_HURRIKALE:
         return FAMILY_WINTER;
     case SeedType::SEED_CHOMPER:
+    case SeedType::SEED_MEGA_CHOMPER:
     case SeedType::SEED_SQUASH:
     case SeedType::SEED_TANGLEKELP:
         return FAMILY_ENFORCE;
@@ -137,7 +143,7 @@ Color Family_Color(PlantFamily theFamily)
 
 bool Family_IsNewPlant(SeedType theSeedType)
 {
-    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_THREEPEATER;
+    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_CHOMPER;
 }
 
 const char* Family_NewPlantName(SeedType theSeedType)
@@ -162,6 +168,16 @@ const char* Family_NewPlantName(SeedType theSeedType)
         return "Mega Doom-shroom";
     if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
         return "Mega Threepeater";
+    if (theSeedType == SeedType::SEED_PRIMAL_SUNFLOWER)
+        return "Primal Sunflower";
+    if (theSeedType == SeedType::SEED_PRIMAL_PEASHOOTER)
+        return "Primal Peashooter";
+    if (theSeedType == SeedType::SEED_PRIMAL_POTATOMINE)
+        return "Primal Potato Mine";
+    if (theSeedType == SeedType::SEED_PRIMAL_WALLNUT)
+        return "Primal Wall-nut";
+    if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
+        return "Mega Chomper";
     if (Family_IsMint(theSeedType))
         return Family_Name(Family_OfMint(theSeedType));
     return nullptr;
@@ -189,6 +205,8 @@ StoreItem Family_StoreItemForSeed(SeedType theSeedType)
         return StoreItem::STORE_ITEM_PLANT_MEGA_DOOM;
     if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
         return StoreItem::STORE_ITEM_PLANT_MEGA_THREEPEATER;
+    if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
+        return StoreItem::STORE_ITEM_PLANT_MEGA_CHOMPER;
     if (Family_IsMint(theSeedType))
         return static_cast<StoreItem>(StoreItem::STORE_ITEM_MINT_APPEASE + (theSeedType - SeedType::SEED_MINT_APPEASE));
     return StoreItem::STORE_ITEM_INVALID;
@@ -208,6 +226,8 @@ SeedType Family_SeedForStoreItem(StoreItem theItem)
         return SeedType::SEED_MEGA_DOOM;
     if (theItem == StoreItem::STORE_ITEM_PLANT_MEGA_THREEPEATER)
         return SeedType::SEED_MEGA_THREEPEATER;
+    if (theItem == StoreItem::STORE_ITEM_PLANT_MEGA_CHOMPER)
+        return SeedType::SEED_MEGA_CHOMPER;
     if (theItem >= StoreItem::STORE_ITEM_MINT_APPEASE && theItem <= StoreItem::STORE_ITEM_MINT_ARMA)
         return static_cast<SeedType>(SeedType::SEED_MINT_APPEASE + (theItem - StoreItem::STORE_ITEM_MINT_APPEASE));
     return SeedType::SEED_NONE;
@@ -228,6 +248,9 @@ std::string Family_StoreDaveText(StoreItem theItem)
     if (aSeed == SeedType::SEED_MEGA_DOOM)
         return "MEGA DOOM-SHROOM! He grows and grows until he goes KABOOM, then he shrinks and does it AGAIN! "
                "He leaves LAVA behind, and Puff-shroom spores catch fire over it!";
+    if (aSeed == SeedType::SEED_MEGA_CHOMPER)
+        return "MEGA CHOMPER! He chews FOUR times as fast, and zombies too big to swallow, like Gargantuars, "
+               "get bitten for TEN times the damage! CHOMP CHOMP!";
     if (aSeed == SeedType::SEED_MEGA_THREEPEATER)
         return "MEGA THREEPEATER! Three heads, three kinds of peas! The top one KNOCKS zombies back, the middle one FREEZES them "
                "and the bottom one sets them on FIRE!";
@@ -256,6 +279,39 @@ std::string Family_StoreDaveText(StoreItem theItem)
 
 std::string Family_AlmanacDescription(SeedType theSeedType)
 {
+    // PvZ 1.5: the Jurassic Marsh plants
+    if (theSeedType == SeedType::SEED_PRIMAL_SUNFLOWER)
+        return "Primal Sunflowers make big suns worth 50.\n{SHORTLINE}\n"
+               "{KEYWORD}Sun production:{STAT} 50 sun at a time\n"
+               "{KEYWORD}Won:{STAT} beat Jurassic Marsh 1\n{SHORTLINE}\n"
+               "{FLAVOR}She's been soaking up sunshine for 65 million years. She's not about to stop now.";
+    if (theSeedType == SeedType::SEED_PRIMAL_PEASHOOTER)
+        return "Primal Peashooters fire heavy peas that knock zombies back.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} double\n"
+               "{KEYWORD}Special:{STAT} every pea knocks zombies back\n"
+               "{KEYWORD}Won:{STAT} beat Jurassic Marsh 2\n{SHORTLINE}\n"
+               "{FLAVOR}His peas are made of solid rock. \"Prehistoric rock,\" he says. Nobody knows if that's different.";
+    if (theSeedType == SeedType::SEED_PRIMAL_POTATOMINE)
+        return "Primal Potato Mines arm fast and blow up bigger.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} massive\n"
+               "{KEYWORD}Range:{STAT} a bigger blast that reaches the lanes next to it\n"
+               "{KEYWORD}Usage:{STAT} arms in about 5 seconds\n"
+               "{KEYWORD}Special:{STAT} a new Potato Mine pops up where it blew\n"
+               "{KEYWORD}Won:{STAT} beat Jurassic Marsh 3\n{SHORTLINE}\n"
+               "{FLAVOR}Spudow's great-great-great (and so on) grandpa. He taught the family everything.";
+    if (theSeedType == SeedType::SEED_PRIMAL_WALLNUT)
+        return "Primal Wall-nuts are twice as tough as Wall-nuts.\n{SHORTLINE}\n"
+               "{KEYWORD}Toughness:{STAT} very high (twice a Wall-nut)\n"
+               "{KEYWORD}Won:{STAT} beat Jurassic Marsh 4\n{SHORTLINE}\n"
+               "{FLAVOR}A T-Rex once tried to eat him. The T-Rex has false teeth now.";
+    if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
+        return "Mega Chompers chew four times as fast.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} massive\n"
+               "{KEYWORD}Range:{STAT} very short\n"
+               "{KEYWORD}Special:{STAT} chews 4 times as fast as a Chomper\n"
+               "{KEYWORD}Special:{STAT} bites zombies he can't swallow (like Gargantuars) for 10 times the damage\n"
+               "{KEYWORD}Sold:{STAT} in the shop once all of Jurassic Marsh is beaten\n{SHORTLINE}\n"
+               "{FLAVOR}\"Dinner was a long time ago,\" says Mega Chomper. It was four seconds ago.";
     if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
     {
         return "Mega Threepeaters shoot a different pea from each head.\n{SHORTLINE}\n"
@@ -389,6 +445,8 @@ std::string Family_AlmanacDescription(SeedType theSeedType)
 
 bool Family_GetPlantTint(SeedType theSeedType, Color& theColor)
 {
+    if (Primal_SeedTint(theSeedType, theColor))
+        return true;   // PvZ 1.5: Primal plants and the Mega Chomper on seed packets
     if (theSeedType == SeedType::SEED_ICEBERG_LETTUCE)
     {
         theColor = Color(70, 150, 255);   // multiplied, plus a blue glow on top (Family_LettuceGlow)
@@ -437,7 +495,7 @@ static const std::vector<SeedType>& ChooserOrder(bool theCompact)
             aOrder.push_back(static_cast<SeedType>(i));
         if (!theCompact)
         {
-            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_THREEPEATER; i++)
+            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_CHOMPER; i++)
                 aOrder.push_back(static_cast<SeedType>(i));
         }
     }

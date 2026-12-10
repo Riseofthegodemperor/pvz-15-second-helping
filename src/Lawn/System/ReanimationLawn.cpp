@@ -32,6 +32,7 @@
 #include "graphics/MemoryImage.h"
 #include "../MegaGatling.h"
 #include "../MegaDoom.h"
+#include "../Primal.h"
 
 void ReanimatorCache::UpdateReanimationForVariation(Reanimation* theReanim, DrawVariation theDrawVariation)
 {
@@ -221,6 +222,8 @@ bool Spinapple_DrawArt(Graphics* g, float theX, float theY, int theCounter, bool
 
 std::unique_ptr<MemoryImage> ReanimatorCache::MakeCachedPlantFrame(SeedType theSeedType, DrawVariation theDrawVariation)
 {
+	if (Primal_BaseSeed(theSeedType) != SeedType::SEED_NONE)
+		theSeedType = Primal_BaseSeed(theSeedType);   // PvZ 1.5: drawn as its plain plant (tinted by Family_GetPlantTint)
 	int aOffsetX, aOffsetY, aWidth, aHeight;
 	GetPlantImageSize(theSeedType, aOffsetX, aOffsetY, aWidth, aHeight);
 	auto aMemoryImage = MakeBlankMemoryImage(aWidth, aHeight);

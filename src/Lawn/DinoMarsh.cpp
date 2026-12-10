@@ -58,9 +58,10 @@ static const int DINO_MAX_STAY = 4500;       // 45 seconds: whoever's still here
 
 // Jurassic Marsh 1 is the easy one: the herd comes with waves 4 and 10, does less and leaves sooner
 static bool Easy() { return Cheats_JurassicLevel() == 1; }
-static int FirstWave() { return Easy() ? 4 : DINO_FIRST_WAVE; }
-static int WaveGap()   { return Easy() ? 6 : DINO_WAVE_GAP; }
-static int MaxStay()   { return Easy() ? 3000 : DINO_MAX_STAY; }
+// Jurassic Marsh levels 2-5 (PvZ 1.5): the herd comes sooner and more often each level
+static int FirstWave() { int l = Cheats_JurassicLevel(); return Easy() ? 4 : l >= 4 ? 2 : DINO_FIRST_WAVE; }
+static int WaveGap()   { int l = Cheats_JurassicLevel(); return Easy() ? 6 : l == 5 ? 2 : l >= 3 ? 3 : DINO_WAVE_GAP; }
+static int MaxStay()   { int l = Cheats_JurassicLevel(); return Easy() ? 3000 : l >= 4 ? 6000 : DINO_MAX_STAY; }
 static int Limit(int theNormal, int theEasy) { return Easy() ? theEasy : theNormal; }
 static const int DINO_ARRIVE_TICKS = 50;
 static const int DINO_LEAVE_TICKS = 80;

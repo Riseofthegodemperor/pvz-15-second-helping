@@ -81,7 +81,7 @@ That setup isn't needed on Windows.
 | `src/Lawn/Families.*` | PvZ2 plant families and the 12 Power Mints, the two-page seed chooser, and the **new plants' names, shop items, Crazy Dave text and Almanac text**. |
 | `src/Lawn/Cheats.*` | Options > Cheats: Full Unlock (clones the save) and Sandbox (zombie bar, spawn toggles, map cycling; tabs: Zombies/Hazards on the bar via `ZombieBarEntries`, Plants/Upgrades/Items on the seed bank via `PlantBankEntries`, items are `ITEM_ENTRY + OBJ_*`). The More menu challenges (Friendly Fire, Ambush, Rebellion, Sleep Deprived, Giga Gathering, Inflation, Good Choice, Endangered, Mirror), Sky City, and the Extra Levels (`gExtraLevels`). `gChallenge` holds per-board challenge state and is reset by `ResetChallengeBoardState()`. |
 | `src/Lawn/SkyCity.cpp` | Everything in the sky: jetpacks and falling, Cloak Zombies, Imp Attackers, Imp Carriers and their parachuting imps, the Dark Dragon boss, the Sky 5 storm. |
-| `src/Lawn/DinoMarsh.*` | The Dino Marsh challenge (CHALLENGE_DINO_MARSH, its own card after Sky City, one set level played like 1-9): a herd of five dinosaurs (Raptor, Stegosaurus, Pterodactyl, T-Rex, Ankylosaurus), one per lane, with waves 3, 7, 11... Placeholder shapes until there's art. The JURASSIC MARSH tab of Extra Levels (PAGE_JURASSIC, next to the SKY CITY tab) plays the same challenge with `gChallenge.mExtraLevel` = level number (`Cheats_JurassicLevel()`); level 1 is the easy one (level 1-4's waves, herds at waves 4 and 10, lower limits). |
+| `src/Lawn/DinoMarsh.*` | The Dino Marsh challenge (CHALLENGE_DINO_MARSH, its own card after Sky City, one set level played like 1-9): a herd of five dinosaurs (Raptor, Stegosaurus, Pterodactyl, T-Rex, Ankylosaurus), one per lane, with waves 3, 7, 11... Placeholder shapes until there's art. The JURASSIC MARSH tab of Extra Levels (PAGE_JURASSIC, next to the SKY CITY tab) plays the same challenge with `gChallenge.mExtraLevel` = level number (`Cheats_JurassicLevel()`); 5 levels (`kJurassicAdventure` = Adventure 1-4, 1-6, 1-7, 1-8, 1-9), opened in order. Level 1 is the easy one (herds at waves 4 and 10, lower limits); 2 is the normal herd every 4 waves; 3 every 3; 4 from wave 2, every 3, stays 60 s; 5 from wave 2, every 2. Rewards: Primal Sunflower, Primal Peashooter, Primal Potato Mine, Primal Wall-nut, Mega Chomper in the shop. |
 | `src/Lawn/MegaGatling.*` | The Mega Gatling Pea and its fusions, and the Mega Threepeater. |
 | `src/Lawn/MegaDoom.*` | The Mega Doom-shroom: growth stages, explosion, lava tiles. |
 | `src/Lawn/ModArt.*`, `ModArtData.h` | Bubba's art (above). |
@@ -104,14 +104,17 @@ That setup isn't needed on Windows.
 | 72 | Mega Gatling Pea (bought in the shop) |
 | 73 | Mega Doom-shroom (bought in the shop) |
 | 74 | Mega Threepeater (bought in the shop) |
+| 76 | How many Jurassic Marsh levels are beaten (0 to 5); levels 1-4 unlock the Primal plants (`Cheats_PrimalUnlocked`) |
+| 77 | Mega Chomper (bought in the shop, sold once all 5 Jurassic Marsh levels are beaten) |
 
 Full Unlock (`Cheats_DoFullUnlock`) has to set every new slot. Add new ones there.
 
 ### New plants (SeedType order after `SEED_HURRIKALE`)
 
-`SKYSHOOTER, SPINAPPLE, MOON_BEAN, SKY_POT, MEGA_GATLING, MEGA_DOOM, MEGA_THREEPEATER`, then `NUM_SEEDS_IN_CHOOSER = 71`.
+`SKYSHOOTER, SPINAPPLE, MOON_BEAN, SKY_POT, MEGA_GATLING, MEGA_DOOM, MEGA_THREEPEATER, PRIMAL_SUNFLOWER, PRIMAL_PEASHOOTER, PRIMAL_POTATOMINE, PRIMAL_WALLNUT, MEGA_CHOMPER`, then `NUM_SEEDS_IN_CHOOSER = 76`.
 The plant definition array in `Plant.cpp` **must follow the enum order**.
 
+- **Jurassic Marsh plants** (v1.89, `Primal.*`). No art yet: each is its plain plant tinted (amber; Mega Chomper dark purple). On the board each is the plain seed type with `mMegaFusion` = its own seed type, switched at the top of `Plant::PlantInitialize` (so the Almanac too). Primal Sunflower 100 sun, 50-sun suns. Primal Peashooter 175, double-damage knockback peas. Primal Potato Mine 75, arms in 5 s, blast 1.5x wide reaching the next lanes, then a plain Potato Mine pops up in its tile. Primal Wall-nut 125, 8000 HP. Mega Chomper 250, $30,000, digests in 1000 ticks, bites non-swallowable zombies for 400.
 - **Iceberg Lettuce, Macadamia** (a tiny untinted Wall-nut, scale 0.55), **Hurrikale** (Bubba's
   head with 6 leaves spinning in a ring).
 - **Skyshooter** (Sky 1 reward). 150 sun, launch rate 75, about 12% of peas knock back. It can fly:
