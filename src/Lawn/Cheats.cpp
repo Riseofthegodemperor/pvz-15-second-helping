@@ -142,7 +142,8 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     aBuy[STORE_ITEM_PLANT_SPINAPPLE] = 1;
     aBuy[STORE_ITEM_PLANT_MOON_BEAN] = 1;
     aBuy[STORE_ITEM_PLANT_SKY_POT] = 1;
-    aBuy[PURCHASE_AIR_ZOMBIES_SEEN] = AIR_SEEN_CLOAK | AIR_SEEN_ATTACKER | AIR_SEEN_CARRIER | AIR_SEEN_DRAGON;
+    aBuy[PURCHASE_AIR_ZOMBIES_SEEN] = AIR_SEEN_CLOAK | AIR_SEEN_ATTACKER | AIR_SEEN_CARRIER | AIR_SEEN_DRAGON |
+        (0x1Fu << 4) | (1u << 10) | (1u << 11);   // PvZ 1.5: the five dinosaurs, the Bully Zombie and the Brontosaurus stomp
     aBuy[STORE_ITEM_PLANT_MEGA_GATLING] = 1;
     aBuy[STORE_ITEM_PLANT_MEGA_DOOM] = 1;
     aBuy[STORE_ITEM_PLANT_MEGA_THREEPEATER] = 1;
