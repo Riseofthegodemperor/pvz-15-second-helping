@@ -265,6 +265,8 @@ struct ModChallengeState
     int     mEnemyHP = 0;
     int     mExtraLevel = 0;            // Extra Levels: which sky level (1..NUM_EXTRA_LEVELS)
     int     mPendingExtraLevel = 0;
+    int     mWorld = CHALLENGE_NONE;    // PvZ 1.5: a challenge played on an Extra Level (CHALLENGE_SKY_STORM or CHALLENGE_DINO_MARSH)
+    int     mPendingWorld = CHALLENGE_NONE;
     Board*  mSkyBoard = nullptr;        // board the Sky City ship health was set up for
     int     mShipHP = 0;
     int     mSkyImpWave = 0;            // Extra Levels: last wave that sent Imp Attackers
@@ -292,6 +294,12 @@ static const int REBEL_GHOST_TIME = 70;                 // ticks to carry a plan
 static const int REBELLION_HP = 1000;         // your health
 static const int REBELLION_ENEMY_HP = 1500;   // theirs: they get more
 static ModChallengeState gChallenge;
+
+// PvZ 1.5: true on that world's levels, also when another challenge is being played on one of them
+static bool InWorld(int theType)
+{
+    return gChallenge.mType == theType || (gChallenge.mType != CHALLENGE_NONE && gChallenge.mWorld == theType);
+}
 
 // PvZ 1.5 Jurassic Marsh: a tab in Extra Levels. Its levels are Dino Marsh with mExtraLevel set.
 // It opens (with the Marsh map in Sandbox) once you beat the Dino Marsh challenge.
@@ -329,7 +337,7 @@ bool Cheats_PrimalUnlocked(LawnApp* theApp, SeedType theSeedType)
 
 int Cheats_JurassicLevel()
 {
-    return gChallenge.mType == CHALLENGE_DINO_MARSH ? std::clamp(gChallenge.mExtraLevel, 0, NUM_JURASSIC_LEVELS) : 0;
+    return InWorld(CHALLENGE_DINO_MARSH) ? std::clamp(gChallenge.mExtraLevel, 0, NUM_JURASSIC_LEVELS) : 0;
 }
 
 static const char* ChallengeName(int theType)
@@ -526,6 +534,8 @@ static void ResetChallengeBoardState()
     aFresh.mPendingType = gChallenge.mPendingType;
     aFresh.mPendingLevel = gChallenge.mPendingLevel;
     aFresh.mPendingExtraLevel = gChallenge.mPendingExtraLevel;
+    aFresh.mWorld = gChallenge.mWorld;
+    aFresh.mPendingWorld = gChallenge.mPendingWorld;
     gChallenge = aFresh;
 }
 
@@ -590,7 +600,7 @@ static const ExtraLevelDef gExtraLevels[NUM_EXTRA_LEVELS] = {
 
 static const ExtraLevelDef* CurrentExtraLevel()
 {
-    if (gChallenge.mType != CHALLENGE_SKY_STORM)
+    if (!InWorld(CHALLENGE_SKY_STORM))
         return nullptr;
     return &gExtraLevels[std::clamp(gChallenge.mExtraLevel, 1, NUM_EXTRA_LEVELS) - 1];
 }
@@ -625,7 +635,7 @@ int Cheats_ExtraLevelsBeaten(LawnApp* theApp)
 
 int Cheats_ExtraLevel()
 {
-    return gChallenge.mType == CHALLENGE_SKY_STORM ? std::clamp(gChallenge.mExtraLevel, 1, NUM_EXTRA_LEVELS) : 0;
+    return InWorld(CHALLENGE_SKY_STORM) ? std::clamp(gChallenge.mExtraLevel, 1, NUM_EXTRA_LEVELS) : 0;
 }
 
 int Cheats_SkyZombiePoints(int thePoints)
@@ -641,7 +651,17 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
         return false;
 
     std::string aMessage;
-    if (gChallenge.mType == CHALLENGE_SKY_CITY)
+    if (gChallenge.mWorld == CHALLENGE_SKY_STORM && gChallenge.mType != CHALLENGE_SKY_STORM)
+    {
+        int aLevel = std::clamp(gChallenge.mExtraLevel, 1, NUM_EXTRA_LEVELS);   // PvZ 1.5: a challenge on an Extra Level
+        aMessage = std::format("You beat {} on Sky {}: {}!", ChallengeName(gChallenge.mType), aLevel, gExtraLevels[aLevel - 1].mName);
+    }
+    else if (gChallenge.mWorld == CHALLENGE_DINO_MARSH && gChallenge.mType != CHALLENGE_DINO_MARSH)
+    {
+        int aLevel = std::clamp(gChallenge.mExtraLevel, 1, NUM_JURASSIC_LEVELS);
+        aMessage = std::format("You beat {} on Jurassic Marsh {}: {}!", ChallengeName(gChallenge.mType), aLevel, kJurassicNames[aLevel - 1]);
+    }
+    else if (gChallenge.mType == CHALLENGE_SKY_CITY)
     {
         bool aFirst = theApp->mPlayerInfo && !SkyCityBeaten(theApp);
         if (aFirst)
@@ -736,13 +756,18 @@ void Cheats_LeaveChallenge(LawnApp* theApp)
     gChallenge.mType = CHALLENGE_NONE;
     gChallenge.mLevel = 0;
     gChallenge.mExtraLevel = 0;
+    gChallenge.mWorld = CHALLENGE_NONE;
     ResetChallengeBoardState();   // no health bars or ship left over for the next game
     DinoMarsh_Reset();
 }
 
 void Cheats_DecorateLevelName(std::string& theLevelName)
 {
-    if (Cheats_JurassicLevel() > 0)
+    if (Cheats_JurassicLevel() > 0 && gChallenge.mType != CHALLENGE_DINO_MARSH)
+        theLevelName = std::format("{} - Jurassic Marsh {}", ChallengeName(gChallenge.mType), Cheats_JurassicLevel());   // PvZ 1.5
+    else if (Cheats_ExtraLevel() > 0 && gChallenge.mType != CHALLENGE_SKY_STORM)
+        theLevelName = std::format("{} - Sky {}", ChallengeName(gChallenge.mType), Cheats_ExtraLevel());
+    else if (Cheats_JurassicLevel() > 0)
         theLevelName = std::format("Jurassic Marsh {}: {}", Cheats_JurassicLevel(), kJurassicNames[Cheats_JurassicLevel() - 1]);
     else if (gChallenge.mType != CHALLENGE_NONE)
         theLevelName = std::format("{} - {}", ChallengeName(gChallenge.mType), theLevelName);
@@ -873,12 +898,12 @@ static const int DINO_LEVEL = 9;
 
 bool Cheats_IsDinoMarsh()
 {
-    return gChallenge.mType == CHALLENGE_DINO_MARSH;
+    return InWorld(CHALLENGE_DINO_MARSH);
 }
 
 bool Cheats_IsSkyCity()
 {
-    return gChallenge.mType == CHALLENGE_SKY_CITY || gChallenge.mType == CHALLENGE_SKY_STORM;
+    return gChallenge.mType == CHALLENGE_SKY_CITY || InWorld(CHALLENGE_SKY_STORM);
 }
 
 int Cheats_SkyPlantingRule(Board* theBoard, int theGridX, int theGridY, SeedType theSeedType, bool theHasPot)
@@ -1071,7 +1096,7 @@ static void UpdateChallengeBoard(Board* theBoard)
         UpdateRebellion(theBoard);
     if (gChallenge.mType == CHALLENGE_ENDANGERED)
         UpdateEndangered(theBoard);
-    if (gChallenge.mType == CHALLENGE_DINO_MARSH && theBoard->mApp->mGameScene == GameScenes::SCENE_PLAYING)
+    if (InWorld(CHALLENGE_DINO_MARSH) && theBoard->mApp->mGameScene == GameScenes::SCENE_PLAYING)
     {
         DinoMarsh_Update(theBoard);   // PvZ 1.5
         // Jurassic Marsh 5 is a boss battle: the Zombot Dinotronic Mechasaur comes after a short setup time
@@ -1487,7 +1512,21 @@ public:
     static Rect LevelButton(int theLevel)   // theLevel 0..49
     {
         int aRow = theLevel / 10, aCol = theLevel % 10;
-        return Rect(160 + aCol * 49, 170 + aRow * 54, 44, 44);
+        return Rect(160 + aCol * 49, 162 + aRow * 48, 44, 44);
+    }
+    // PvZ 1.5: the Extra Levels under them: 0..4 Sky 1-5, 5..9 Jurassic Marsh 1-5
+    static Rect WorldLevelButton(int i) { return Rect(160 + i * 49, 410, 44, 44); }
+    bool WorldLevelLocked(int i) const
+    {
+        bool aSky = i < 5;
+        int aLevel = i % 5;   // 0..4
+        if (aSky ? !SkyCityBeaten(mApp) || aLevel > ExtraLevelsBeaten(mApp) : !DinoMarshBeaten(mApp) || aLevel > Cheats_JurassicBeaten(mApp))
+            return true;   // open it in EXTRA LEVELS first
+        if (mPickedChallenge == CHALLENGE_REBELLION && aLevel == 4)
+            return true;   // the boss levels need zombies
+        if (mPickedChallenge == CHALLENGE_GOOD_CHOICE || mPickedChallenge == CHALLENGE_ENDANGERED)
+            return aSky;   // the airship deck has no room for these rules
+        return false;
     }
 
     bool Over(const Rect& theRect) const { return theRect.Contains(mMouseX, mMouseY); }
@@ -1769,7 +1808,22 @@ public:
         }
         else
         {
-            PvzpDrawString(g, std::format("{}: PICK A LEVEL", ChallengeName(mPickedChallenge)), 400, 140, FONT_HOUSEOFTERROR20, aGold, DS_ALIGN_CENTER);
+            PvzpDrawString(g, std::format("{}: PICK A LEVEL", ChallengeName(mPickedChallenge)), 400, 136, FONT_HOUSEOFTERROR20, aGold, DS_ALIGN_CENTER);
+            for (int i = 0; i < 10; i++)
+            {
+                Rect aRect = WorldLevelButton(i);
+                bool aLocked = WorldLevelLocked(i);
+                DrawWoodButton(g, aRect, Over(aRect) && !aLocked);
+                Color aText = aLocked ? Color(120, 100, 80) : (i < 5 ? Color(190, 230, 255) : Color(200, 240, 170));
+                PvzpDrawString(g, i < 5 ? "SKY" : "DINO", aRect.mX + aRect.mWidth / 2, aRect.mY + 18, FONT_BRIANNETOD12, aText, DS_ALIGN_CENTER);
+                PvzpDrawString(g, std::format("{}", i % 5 + 1), aRect.mX + aRect.mWidth / 2, aRect.mY + 37, FONT_BRIANNETOD16, aText, DS_ALIGN_CENTER);
+                if (aLocked)
+                {
+                    g->SetColor(Color(0, 0, 0, 140));
+                    g->FillRect(aRect);
+                }
+            }
+            PvzpDrawString(g, "EXTRA LEVELS (open them in EXTRA LEVELS first)", 400, 405, FONT_BRIANNETOD12, Color(255, 235, 190), DS_ALIGN_CENTER);
             for (int aLevel = 0; aLevel < 50; aLevel++)
             {
                 Rect aRect = LevelButton(aLevel);
@@ -1783,13 +1837,13 @@ public:
                 }
             }
             if (mPickedChallenge == CHALLENGE_SLEEP_DEPRIVED)
-                PvzpDrawString(g, "Night and Fog levels are locked.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
+                PvzpDrawString(g, "Night and Fog levels are locked.", 400, 156, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
             else if (mPickedChallenge == CHALLENGE_REBELLION)
-                PvzpDrawString(g, "Mini-game levels and Dr. Zomboss are locked.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
+                PvzpDrawString(g, "Mini-game levels and Dr. Zomboss are locked.", 400, 156, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
             else if (mPickedChallenge == CHALLENGE_ENDANGERED || mPickedChallenge == CHALLENGE_MIRROR)
-                PvzpDrawString(g, "Mini-game levels are locked.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
+                PvzpDrawString(g, "Mini-game levels are locked.", 400, 156, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
             else if (mPickedChallenge == CHALLENGE_GOOD_CHOICE)
-                PvzpDrawString(g, "Mini-game and conveyor-belt levels are locked.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
+                PvzpDrawString(g, "Mini-game and conveyor-belt levels are locked.", 400, 156, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
         }
 
         Rect aBack = BackRect();
@@ -1936,6 +1990,24 @@ public:
         }
         else
         {
+            for (int i = 0; i < 10; i++)
+            {
+                if (!WorldLevelButton(i).Contains(x, y))
+                    continue;
+                if (WorldLevelLocked(i))
+                {
+                    mApp->PlaySample(SOUND_BUZZER);
+                    return;
+                }
+                // PvZ 1.5: this challenge on an Extra Level
+                mApp->PlaySample(SOUND_GRAVEBUTTON);
+                gChallenge.mPendingType = mPickedChallenge;
+                gChallenge.mPendingLevel = i < 5 ? SKY_LEVEL : kJurassicAdventure[i - 5];
+                gChallenge.mPendingExtraLevel = i % 5 + 1;
+                gChallenge.mPendingWorld = i < 5 ? CHALLENGE_SKY_STORM : CHALLENGE_DINO_MARSH;
+                Cheats_CloseMoreMenu(mApp);
+                return;
+            }
             for (int aLevel = 0; aLevel < 50; aLevel++)
             {
                 if (LevelButton(aLevel).Contains(x, y) && !ChallengeLevelLocked(mPickedChallenge, aLevel + 1))
@@ -2410,6 +2482,8 @@ void Cheats_UpdateApp(LawnApp* theApp)
         gChallenge.mLevel = gChallenge.mPendingLevel;
         gChallenge.mExtraLevel = gChallenge.mPendingExtraLevel;
         gChallenge.mPendingExtraLevel = 0;
+        gChallenge.mWorld = gChallenge.mPendingWorld;
+        gChallenge.mPendingWorld = CHALLENGE_NONE;
         gChallenge.mPendingType = CHALLENGE_NONE;
         if (theApp->mPlayerInfo)
             StartChallenge(theApp);
