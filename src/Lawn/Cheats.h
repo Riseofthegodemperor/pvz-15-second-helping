@@ -107,6 +107,7 @@ int                     Cheats_SkyNumWaves(int theNumWaves);
 int                     Cheats_ExtraLevel();
 void                    SkyCity_MakeCarrier(Zombie* theZombie);
 void                    SkyCity_MakeDragon(Zombie* theZombie);
+void                    SkyCity_MakeMechasaur(Zombie* theZombie);   // PvZ 1.5: the Jurassic Marsh 5 Zombot (Sandbox)
 void                    SkyCity_DragonTakeDamage(Zombie* theZombie, int theDamage);
 void                    SkyCity_DrawDragon(Zombie* theZombie, Sexy::Graphics* g);
 void                    SkyCity_CarrierTakeDamage(Zombie* theZombie, int theDamage);

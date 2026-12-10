@@ -22,6 +22,7 @@
 
 class Board;
 class Zombie;
+class LawnApp;
 namespace Sexy { class Graphics; }
 
 bool    DinoMarsh_Active();
@@ -33,6 +34,12 @@ void    DinoMarsh_MakeBully(Zombie* theZombie);
 void    DinoMarsh_CallHerd(Board* theBoard);                  // Jurassic Marsh 5 boss: a herd right now (if none is here)
 void    DinoMarsh_AddFootprint(Board* theBoard, int theCol, int theRow);   // Brontosaurus stomp: 3x3 around it, no planting for 7 s
 bool    DinoMarsh_Footprint(int theCol, int theRow);
+void    DinoMarsh_StompSquash(Board* theBoard, int theCol, int theRow);   // the foot lands: every plant and zombie in the 3x3 dies
+void    DinoMarsh_SandboxStomp(Board* theBoard, int theCol, int theRow);  // Sandbox: a Brontosaurus foot comes down there
+bool    DinoMarsh_BullySeen(LawnApp* theApp);
+bool    DinoMarsh_StompSeen(LawnApp* theApp);
+void    DinoMarsh_DrawBullyIcon(Sexy::Graphics* g, LawnApp* theApp, float x, float y, float theSize);
+void    DinoMarsh_DrawStompIcon(Sexy::Graphics* g, float x, float y, float theSize);
    // PvZ 1.5 Perfume-shroom: dinosaurs in the lane turn on the zombies
 bool    DinoMarsh_DrawBackdrop(Board* theBoard, Sexy::Graphics* g);   // the marsh picture and the dinosaurs on the ground
 void    DinoMarsh_DrawOverlay(Board* theBoard, Sexy::Graphics* g);    // flying Pterodactyls

@@ -430,16 +430,18 @@ static const int DRAGON_DYING_TIME = 150;
 // 3x3 area, killing every plant and zombie there and leaving a footprint you can't plant on for
 // about 7 seconds (DinoMarsh_AddFootprint). Now and then it also calls in zombies (Bullies too)
 // or a herd of dinosaurs.
-static bool IsMech() { return Cheats_JurassicLevel() == 5; }
+static bool IsMech(const Zombie* theZombie) { return theZombie && theZombie->mJurassicBully; }   // (the boss's own flag: Bully means nothing on it)
 static const float MECH_X = 590.0f, MECH_Y = 175.0f;   // top-left of the picture (288 x 288)
 static const int MECH_STOMP_WARN = 170;                // the shadow grows...
 static const int MECH_STOMP_FALL = 40;                 // ...then the foot comes down
 static const int MECH_STOMP_TIMER = 1300, MECH_STOMP_TIMER_ANGRY = 950;
-static float HomeX() { return IsMech() ? MECH_X : DRAGON_X; }
-static float HomeY() { return IsMech() ? MECH_Y : DRAGON_Y; }
+static float HomeX(const Zombie* theZombie) { return IsMech(theZombie) ? MECH_X : DRAGON_X; }
+static float HomeY(const Zombie* theZombie) { return IsMech(theZombie) ? MECH_Y : DRAGON_Y; }
 
 void SkyCity_MakeDragon(Zombie* theZombie)
 {
+    if (Cheats_JurassicLevel() == 5)
+        theZombie->mJurassicBully = true;   // PvZ 1.5: on Jurassic Marsh 5 it's the Zombot Dinotronic Mechasaur
     theZombie->mSkyDragon = true;
     theZombie->mSandboxJetpack = false;
     theZombie->mSkyCloakHP = 0;
@@ -457,7 +459,7 @@ void SkyCity_MakeDragon(Zombie* theZombie)
     theZombie->mY = static_cast<int>(theZombie->mPosY);
     // hit box: the whole height of the lawn, so every lane's shots reach it
     theZombie->mZombieRect = Rect(25, 80 - static_cast<int>(DRAGON_Y), 395, 500);
-    if (IsMech())
+    if (IsMech(theZombie))
     {
         theZombie->mScaleZombie = 1.0f;
         theZombie->mPosY = MECH_Y;
@@ -583,7 +585,7 @@ static void DragonDropZombie(Zombie* theDragon)
     Zombie* aZombie = aBoard->AddZombie(kTypes[Sexy::Rand(kNumTypes)], 0);
     if (aZombie == nullptr)
         return;
-    if (IsMech())
+    if (IsMech(theDragon))
     {
         theDragon->mDragonDiveRow = Sexy::Rand(5);   // the Zombot calls them into any lane
         if (aZombie->mZombieType == ZombieType::ZOMBIE_NORMAL && !aZombie->mJurassicBully && Sexy::Rand(2) == 0)
@@ -602,7 +604,7 @@ static void DragonDropZombie(Zombie* theDragon)
 static float DragonSwoopAmount(Zombie* theDragon)
 {
     int t = theDragon->mDragonFireRow;
-    if (t <= 0 || IsMech())   // the Zombot doesn't fly
+    if (t <= 0 || IsMech(theDragon))   // the Zombot doesn't fly
         return 0.0f;
     float aIn = std::min(1.0f, t / 70.0f);
     float aOut = std::min(1.0f, (DRAGON_SWOOP_TIME - t) / 70.0f);
@@ -645,29 +647,8 @@ static void MechPickStomp(Zombie* theMech)
 // the Brontosaurus's foot lands: every plant and zombie in the 3x3 is squashed (not the Zombot)
 static void MechStomp(Zombie* theMech)
 {
-    Board* aBoard = theMech->mBoard;
-    if (theMech->mDragonBoltCount < 1)
-        return;
-    int aCol = theMech->mDragonBoltCol[0], aRow = theMech->mDragonBoltRow[0];
-    theMech->mApp->PlayFoley(FoleyType::FOLEY_THUMP);
-    theMech->mApp->PlayFoley(FoleyType::FOLEY_EXPLOSION);
-    aBoard->ShakeBoard(6, 6);
-    for (Plant* aPlant : aBoard->mPlants)
-    {
-        if (!aPlant->mDead && std::abs(aPlant->mPlantCol - aCol) <= 1 && std::abs(aPlant->mRow - aRow) <= 1)
-            aPlant->Die();
-    }
-    float aLeft = static_cast<float>(aBoard->GridToPixelX(aCol - 1, aRow));
-    float aRight = static_cast<float>(aBoard->GridToPixelX(aCol + 1, aRow)) + 80.0f;
-    for (Zombie* aZombie : aBoard->mZombies)
-    {
-        if (aZombie->mDead || aZombie->IsDeadOrDying() || aZombie->mSkyDragon || aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
-            continue;
-        float aMid = aZombie->mPosX + 60.0f;
-        if (std::abs(aZombie->mRow - aRow) <= 1 && aMid >= aLeft && aMid <= aRight)
-            aZombie->DieWithLoot();
-    }
-    DinoMarsh_AddFootprint(aBoard, aCol, aRow);
+    if (theMech->mDragonBoltCount >= 1)
+        DinoMarsh_StompSquash(theMech->mBoard, theMech->mDragonBoltCol[0], theMech->mDragonBoltRow[0]);
 }
 
 static void UpdateDragon(Zombie* theDragon)
@@ -696,14 +677,14 @@ static void UpdateDragon(Zombie* theDragon)
     // fly in (mSkyShots marks that it has arrived)
     if (theDragon->mSkyShots == 0)
     {
-        theDragon->mPosX = std::max(HomeX(), theDragon->mPosX - (IsMech() ? 0.8f : 1.5f));
+        theDragon->mPosX = std::max(HomeX(theDragon), theDragon->mPosX - (IsMech(theDragon) ? 0.8f : 1.5f));
         theDragon->mX = static_cast<int>(theDragon->mPosX);
-        if (IsMech() && aBoard->mMainCounter % 60 == 0)
+        if (IsMech(theDragon) && aBoard->mMainCounter % 60 == 0)
         {
             theDragon->mApp->PlayFoley(FoleyType::FOLEY_THUMP);   // stomping in
             aBoard->ShakeBoard(2, -2);
         }
-        if (theDragon->mPosX <= HomeX())
+        if (theDragon->mPosX <= HomeX(theDragon))
             theDragon->mSkyShots = 1;
         return;
     }
@@ -711,8 +692,8 @@ static void UpdateDragon(Zombie* theDragon)
     float aSwoop = DragonSwoopAmount(theDragon);
     // it lines its middle up with the lane it's dropping zombies into
     float aDiveY = static_cast<float>(aBoard->GridToPixelY(7, theDragon->mDragonDiveRow)) + 50.0f - DRAGON_CENTER_Y;
-    theDragon->mPosX = HomeX() + DRAGON_SWOOP_DX * aSwoop;
-    theDragon->mPosY = HomeY() + (aDiveY - HomeY()) * aSwoop;
+    theDragon->mPosX = HomeX(theDragon) + DRAGON_SWOOP_DX * aSwoop;
+    theDragon->mPosY = HomeY(theDragon) + (aDiveY - HomeY(theDragon)) * aSwoop;
     theDragon->mX = static_cast<int>(theDragon->mPosX);
     theDragon->mY = static_cast<int>(theDragon->mPosY);
     theDragon->mZombieRect.mY = 80 - theDragon->mY;   // hit box: every lane, even mid-dive
@@ -747,7 +728,7 @@ static void UpdateDragon(Zombie* theDragon)
             int aDropAt = 90 + 30 * i;
             if (aBefore < aDropAt && theDragon->mDragonFireRow >= aDropAt)
             {
-                if (IsMech() && i == 0 && Sexy::Rand(3) == 0)
+                if (IsMech(theDragon) && i == 0 && Sexy::Rand(3) == 0)
                     DinoMarsh_CallHerd(aBoard);   // the Zombot sometimes calls a herd as well
                 DragonDropZombie(theDragon);
             }
@@ -766,8 +747,8 @@ static void UpdateDragon(Zombie* theDragon)
         theDragon->mDragonFirePhase -= aStep;
         if (theDragon->mDragonFirePhase <= 0)
         {
-            theDragon->mDragonFirePhase = -(IsMech() ? MECH_STOMP_FALL : DRAGON_BOLT_TIME);
-            if (!IsMech())
+            theDragon->mDragonFirePhase = -(IsMech(theDragon) ? MECH_STOMP_FALL : DRAGON_BOLT_TIME);
+            if (!IsMech(theDragon))
                 DragonStrike(theDragon);   // (the Zombot's stomp lands near the end of the fall)
         }
     }
@@ -775,18 +756,18 @@ static void UpdateDragon(Zombie* theDragon)
     {
         int aBeforeFall = theDragon->mDragonFirePhase;
         theDragon->mDragonFirePhase += aStep;
-        if (IsMech() && aBeforeFall < -MECH_STOMP_FALL / 4 && theDragon->mDragonFirePhase >= -MECH_STOMP_FALL / 4)
+        if (IsMech(theDragon) && aBeforeFall < -MECH_STOMP_FALL / 4 && theDragon->mDragonFirePhase >= -MECH_STOMP_FALL / 4)
             MechStomp(theDragon);   // the foot hits the ground
         if (theDragon->mDragonFirePhase >= 0)
         {
             theDragon->mDragonFirePhase = 0;
-            theDragon->mDragonFireTimer = IsMech() ? (aAngry ? MECH_STOMP_TIMER_ANGRY : MECH_STOMP_TIMER) :
+            theDragon->mDragonFireTimer = IsMech(theDragon) ? (aAngry ? MECH_STOMP_TIMER_ANGRY : MECH_STOMP_TIMER) :
                 (aAngry ? DRAGON_BOLT_TIMER_ANGRY : DRAGON_BOLT_TIMER);
         }
     }
     else if ((theDragon->mDragonFireTimer -= aStep) <= 0)
     {
-        if (IsMech())
+        if (IsMech(theDragon))
         {
             MechPickStomp(theDragon);
             theDragon->mDragonFirePhase = MECH_STOMP_WARN;
@@ -807,6 +788,13 @@ static void UpdateDragon(Zombie* theDragon)
         theDragon->mDragonDiveRow = Sexy::Rand(5);
         theDragon->mApp->PlayFoley(FoleyType::FOLEY_BOSS_BOULDER_ATTACK);
     }
+}
+
+// PvZ 1.5 Sandbox: the Jurassic Marsh 5 Zombot, anywhere
+void SkyCity_MakeMechasaur(Zombie* theZombie)
+{
+    theZombie->mJurassicBully = true;
+    SkyCity_MakeDragon(theZombie);
 }
 
 void SkyCity_DragonTakeDamage(Zombie* theZombie, int theDamage)
@@ -837,11 +825,11 @@ void SkyCity_DragonTakeDamage(Zombie* theZombie, int theDamage)
 
 void SkyCity_DrawDragon(Zombie* theZombie, Graphics* g)
 {
-    Image* aImage = ModArt_Get(IsMech() ? "jurassic_zombot" : "sky_dragon");
+    Image* aImage = ModArt_Get(IsMech(theZombie) ? "jurassic_zombot" : "sky_dragon");
     if (aImage == nullptr)
         return;
     int aCounter = theZombie->mBoard ? theZombie->mBoard->mMainCounter : theZombie->mApp->mAppCounter;
-    float aBob = sinf(aCounter * 0.03f) * (IsMech() ? 2.0f : 6.0f);
+    float aBob = sinf(aCounter * 0.03f) * (IsMech(theZombie) ? 2.0f : 6.0f);
     float aDrop = theZombie->mDragonDying * theZombie->mDragonDying * 0.02f;   // speeds up as it falls
     float x = 0.0f, y = aBob + aDrop;
     Graphics aG(*g);
@@ -940,7 +928,7 @@ void SkyCity_DrawBossOverlay(Board* theBoard, Graphics* g)
     Zombie* aDragon = FindDragon(theBoard);
     if (aDragon == nullptr || aDragon->mDragonDying > 0)
         return;
-    if (IsMech())
+    if (IsMech(aDragon))
     {
         DrawMechStomp(theBoard, g, aDragon);
         DrawBossBar(g, aDragon, "ZOMBOT DINOTRONIC MECHASAUR");

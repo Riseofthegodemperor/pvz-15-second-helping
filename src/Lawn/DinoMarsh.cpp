@@ -9,6 +9,8 @@
 #include "FileSystem.h"
 #include "../LawnApp.h"
 #include "../Resources.h"
+#include "../PvzpLib/PvzpFoley.h"
+#include "System/ReanimationLawn.h"
 #include "../GameConstants.h"
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpCommon.h"
@@ -102,6 +104,11 @@ static std::vector<ZombieID> gRoared;      // T-Rex: zombies running faster
 static int gLastHerdWave = -1;
 struct Footprint { int mCol = 0, mRow = 0, mTimer = 0; };   // PvZ 1.5: the Brontosaurus's footprints (center tile)
 static void UpdateFootprints();
+// Sandbox stomps: the foot comes down over a short time, then squashes
+struct SandboxStomp { int mCol = 0, mRow = 0, mTimer = 0; };
+static std::vector<SandboxStomp> gSandboxStomps;
+static const int SANDBOX_STOMP_TICKS = 60;
+static void UpdateSandboxStomps(Board* theBoard);
 static std::vector<Footprint> gFootprints;
 static const int FOOTPRINT_TICKS = 700;   // about 7 seconds
 
@@ -118,6 +125,7 @@ void DinoMarsh_Reset()
     gRoared.clear();
     gLastHerdWave = -1;
     gFootprints.clear();
+    gSandboxStomps.clear();
 }
 
 static float TileX(int theCol) { return 40.0f + theCol * 80.0f; }
@@ -659,13 +667,37 @@ void DinoMarsh_Update(Board* theBoard)
     UpdateFlights(theBoard);
     UpdateRoared(theBoard);
     UpdateFootprints();
+    UpdateSandboxStomps(theBoard);
 }
 
 // ---- PvZ 1.5: Bully Zombies -------------------------------------------------------------
 static const int BULLY_HP = 1100;
 
+// mPurchases[71] bits for the Sandbox: Bully Zombie met, Brontosaurus stomp seen
+static const uint32_t SEEN_BULLY = 1u << 10, SEEN_STOMP = 1u << 11;
+static void MarkSeenBit(LawnApp* theApp, uint32_t theBit)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr || Cheats_IsSandbox())
+        return;
+    uint32_t& aSeen = theApp->mPlayerInfo->mPurchases[PURCHASE_AIR_ZOMBIES_SEEN];
+    if ((aSeen & theBit) == 0)
+    {
+        aSeen |= theBit;
+        theApp->mPlayerInfo->SaveDetails();
+    }
+}
+bool DinoMarsh_BullySeen(LawnApp* theApp)
+{
+    return theApp && theApp->mPlayerInfo && (theApp->mPlayerInfo->mPurchases[PURCHASE_AIR_ZOMBIES_SEEN] & SEEN_BULLY) != 0;
+}
+bool DinoMarsh_StompSeen(LawnApp* theApp)
+{
+    return theApp && theApp->mPlayerInfo && (theApp->mPlayerInfo->mPurchases[PURCHASE_AIR_ZOMBIES_SEEN] & SEEN_STOMP) != 0;
+}
+
 void DinoMarsh_MakeBully(Zombie* theZombie)
 {
+    MarkSeenBit(theZombie->mApp, SEEN_BULLY);   // unlocks him in Sandbox
     theZombie->mJurassicBully = true;
     theZombie->mBodyHealth = BULLY_HP;
     theZombie->mBodyMaxHealth = BULLY_HP;
@@ -700,6 +732,60 @@ void DinoMarsh_AddFootprint(Board* theBoard, int theCol, int theRow)
     aPrint.mRow = theRow;
     aPrint.mTimer = FOOTPRINT_TICKS;
     gFootprints.push_back(aPrint);
+}
+
+void DinoMarsh_StompSquash(Board* theBoard, int theCol, int theRow)
+{
+    MarkSeenBit(theBoard->mApp, SEEN_STOMP);   // unlocks it in Sandbox
+    theBoard->mApp->PlayFoley(FoleyType::FOLEY_THUMP);
+    theBoard->mApp->PlayFoley(FoleyType::FOLEY_EXPLOSION);
+    theBoard->ShakeBoard(6, 6);
+    for (Plant* aPlant : theBoard->mPlants)
+    {
+        if (!aPlant->mDead && std::abs(aPlant->mPlantCol - theCol) <= 1 && std::abs(aPlant->mRow - theRow) <= 1)
+            aPlant->Die();
+    }
+    float aLeft = static_cast<float>(theBoard->GridToPixelX(std::max(theCol - 1, 0), theRow)) - (theCol == 0 ? 80.0f : 0.0f);
+    float aRight = static_cast<float>(theBoard->GridToPixelX(std::min(theCol + 1, 8), theRow)) + (theCol >= 8 ? 160.0f : 80.0f);
+    for (Zombie* aZombie : theBoard->mZombies)
+    {
+        if (aZombie->mDead || aZombie->IsDeadOrDying() || aZombie->mSkyDragon || aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+            continue;
+        float aMid = aZombie->mPosX + 60.0f;
+        if (std::abs(aZombie->mRow - theRow) <= 1 && aMid >= aLeft && aMid <= aRight)
+        {
+            if (Cheats_IsSandbox())
+                aZombie->DieNoLoot();
+            else
+                aZombie->DieWithLoot();
+        }
+    }
+    DinoMarsh_AddFootprint(theBoard, theCol, theRow);
+}
+
+
+void DinoMarsh_SandboxStomp(Board* theBoard, int theCol, int theRow)
+{
+    gDinoBoard = theBoard;
+    SandboxStomp aStomp;
+    aStomp.mCol = theCol;
+    aStomp.mRow = theRow;
+    aStomp.mTimer = SANDBOX_STOMP_TICKS;
+    gSandboxStomps.push_back(aStomp);
+    theBoard->mApp->PlaySample(SOUND_LOWGROAN);
+}
+
+static void UpdateSandboxStomps(Board* theBoard)
+{
+    for (size_t i = 0; i < gSandboxStomps.size();)
+    {
+        if (--gSandboxStomps[i].mTimer == 8)
+            DinoMarsh_StompSquash(theBoard, gSandboxStomps[i].mCol, gSandboxStomps[i].mRow);
+        if (gSandboxStomps[i].mTimer <= 0)
+            gSandboxStomps.erase(gSandboxStomps.begin() + i);
+        else
+            i++;
+    }
 }
 
 bool DinoMarsh_Footprint(int theCol, int theRow)
@@ -934,8 +1020,11 @@ bool DinoMarsh_DrawBackdrop(Board* theBoard, Graphics* g)
 
 void DinoMarsh_DrawGround(Board* theBoard, Graphics* g)
 {
-    if (Cheats_IsMarshMap() || !Cheats_IsSandbox() || gDinoBoard != theBoard)
+    if (Cheats_IsMarshMap() || !Cheats_IsSandbox())
         return;   // (the marsh draws its own with the picture)
+    DrawFootprints(theBoard, g);   // PvZ 1.5
+    if (gDinoBoard != theBoard)
+        return;
     for (const Dino& aDino : gDinos)
     {
         if (aDino.mType != DINO_PTERO)
@@ -1009,8 +1098,54 @@ void DinoMarsh_DrawKindIcon(Graphics* g, int theKind, float x, float y, float th
     FillEllipse(g, cx - 12 * s, cy - (aType == DINO_TREX ? 10 : aType == DINO_PTERO ? 7 : aType == DINO_RAPTOR ? 8 : -2) * s, 1.5f * s, 1.5f * s, aEye);
 }
 
+static void DrawFoot(Graphics* g, float cx, float theSoleY)
+{
+    Color aSkin(120, 140, 105), aShade(85, 100, 75), aNail(230, 220, 190);
+    int aLegH = static_cast<int>(theSoleY - 30.0f + 60.0f);
+    if (aLegH > 0)
+    {
+        g->SetColor(aShade);
+        g->FillRect(static_cast<int>(cx - 60), -60, 150, aLegH);
+        g->SetColor(aSkin);
+        g->FillRect(static_cast<int>(cx - 50), -60, 130, aLegH);
+    }
+    FillEllipse(g, cx + 10.0f, theSoleY - 30.0f, 110.0f, 50.0f, aSkin);
+    for (int t = 0; t < 4; t++)
+        FillEllipse(g, cx - 75.0f + t * 50.0f, theSoleY - 5.0f, 16.0f, 10.0f, aNail);
+}
+
+void DinoMarsh_DrawStompIcon(Graphics* g, float x, float y, float theSize)
+{
+    float s = theSize / 46.0f;
+    FillEllipse(g, x + 23 * s, y + 24 * s, 17 * s, 13 * s, Color(120, 140, 105));
+    for (int t = 0; t < 4; t++)
+        FillEllipse(g, x + (9 + t * 9.5f) * s, y + 34 * s, 3.5f * s, 3 * s, Color(230, 220, 190));
+    g->SetColor(Color(85, 100, 75));
+    g->FillRect(static_cast<int>(x + 14 * s), static_cast<int>(y), static_cast<int>(18 * s), static_cast<int>(14 * s));
+}
+
+void DinoMarsh_DrawBullyIcon(Graphics* g, LawnApp* theApp, float x, float y, float theSize)
+{
+    float s = theSize / 46.0f;
+    Graphics aG(*g);
+    aG.ClipRect(static_cast<int>(x), static_cast<int>(y), static_cast<int>(theSize), static_cast<int>(theSize));
+    aG.mScaleX = 0.36f * s;
+    aG.mScaleY = 0.36f * s;
+    aG.SetColorizeImages(true);
+    aG.SetColor(Color(225, 170, 120));
+    theApp->mReanimatorCache->DrawCachedZombie(&aG, x - 4 * s, y + 2 * s, ZombieType::ZOMBIE_NORMAL);
+}
+
 void DinoMarsh_DrawOverlay(Board* theBoard, Graphics* g)
 {
+    for (const SandboxStomp& aStomp : gSandboxStomps)
+    {
+        float cx = static_cast<float>(theBoard->GridToPixelX(std::clamp(aStomp.mCol, 0, 8), aStomp.mRow)) + 40.0f;
+        float cy = static_cast<float>(theBoard->GridToPixelY(std::clamp(aStomp.mCol, 0, 8), aStomp.mRow)) + 55.0f;
+        float aFall = std::min(1.0f, static_cast<float>(SANDBOX_STOMP_TICKS - aStomp.mTimer) / (SANDBOX_STOMP_TICKS - 8));
+        FillEllipse(g, cx + 10.0f, cy + 15.0f, 40.0f + 75.0f * aFall, 50.0f + 90.0f * aFall, Color(0, 0, 0, 110));
+        DrawFoot(g, cx, -200.0f + (cy + 20.0f + 200.0f) * aFall * aFall);
+    }
     if ((!DinoMarsh_Active() && !Cheats_IsSandbox()) || gDinoBoard != theBoard)
         return;
     for (const Dino& aDino : gDinos)

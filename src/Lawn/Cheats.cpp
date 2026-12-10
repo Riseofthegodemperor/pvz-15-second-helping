@@ -2063,6 +2063,9 @@ enum SandboxObject
     OBJ_DARK_DRAGON,       // unlocks by beating Sky 5
     OBJ_DINO_RAPTOR,       // PvZ 1.5 Dino Marsh dinosaurs (Hazards tab): unlock when you first see them
     OBJ_DINO_LAST = OBJ_DINO_RAPTOR + DINO_NUM_KINDS - 1,
+    OBJ_BULLY,             // PvZ 1.5 Jurassic Marsh: unlocks when you first meet one
+    OBJ_MECHASAUR,         // the Jurassic Marsh 5 Zombot: unlocks by beating it
+    OBJ_BRONTO_STOMP,      // the Brontosaurus's foot (Hazards tab): unlocks when you first see it
     OBJ_COUNT,      // end of the zombie bar
     OBJ_RAKE = OBJ_COUNT,  // these live at the end of the plant list instead:
     OBJ_VASE,              // Vasebreaker vase: a random plant or zombie inside
@@ -2098,6 +2101,12 @@ static bool IsDinoEntry(int theEntry)
 
 static bool EntryLocked(LawnApp* theApp, int theEntry)
 {
+    if (theEntry == OBJ_BULLY)
+        return !DinoMarsh_BullySeen(theApp);
+    if (theEntry == OBJ_MECHASAUR)
+        return Cheats_JurassicBeaten(theApp) < 5;
+    if (theEntry == OBJ_BRONTO_STOMP)
+        return !DinoMarsh_StompSeen(theApp);
     if (IsDinoEntry(theEntry))
         return !DinoMarsh_Seen(theApp, theEntry - OBJ_DINO_RAPTOR);
     return AirEntryLocked(theApp, theEntry);
@@ -2202,6 +2211,7 @@ static std::vector<int> ZombieBarEntries(int theTab)
     {
         for (int i = OBJ_DINO_RAPTOR; i <= OBJ_DINO_LAST; i++)
             aList.push_back(i);
+        aList.push_back(OBJ_BRONTO_STOMP);
         aList.push_back(static_cast<int>(ZombieType::ZOMBIE_BUNGEE));
         for (int aObj : { OBJ_AMBUSH, OBJ_GRAVESTONE, OBJ_CAMPER_VAN, OBJ_FIREBALL, OBJ_ICEBALL, OBJ_LADDER })
             aList.push_back(aObj);
@@ -2214,6 +2224,8 @@ static std::vector<int> ZombieBarEntries(int theTab)
     }
     for (int i = OBJ_CLOAK_ZOMBIE; i <= OBJ_DARK_DRAGON; i++)
         aList.push_back(i);
+    aList.push_back(OBJ_BULLY);
+    aList.push_back(OBJ_MECHASAUR);
     return aList;
 }
 
@@ -2234,7 +2246,11 @@ static std::vector<int> PlantBankEntries(int theTab)
     }
     for (int i = 0; i < SANDBOX_NUM_REAL_PLANTS; i++)
     {
-        if (IsUpgradeEntry(SandboxPlantAt(i)) == (theTab == PTAB_UPGRADES))
+        SeedType aSeed = SandboxPlantAt(i);
+        // PvZ 1.5: the Jurassic Marsh plants only show once you've won (or bought) them
+        if (aSeed >= SeedType::SEED_PRIMAL_SUNFLOWER && aSeed <= SeedType::SEED_MEGA_CHOMPER && (gLawnApp == nullptr || !gLawnApp->HasSeedType(aSeed)))
+            continue;
+        if (IsUpgradeEntry(aSeed) == (theTab == PTAB_UPGRADES))
             aList.push_back(i);
     }
     return aList;
@@ -2947,6 +2963,9 @@ static const char* ObjectLabel(int theObject)
     case OBJ_IMP_ATTACKER: return "ATTACK";
     case OBJ_IMP_CARRIER:  return "CARRIER";
     case OBJ_DARK_DRAGON:  return "DRAGON";
+    case OBJ_BULLY:        return "BULLY";
+    case OBJ_MECHASAUR:    return "ZOMBOT";
+    case OBJ_BRONTO_STOMP: return "STOMP";
     case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
         return DinoMarsh_KindLabel(theObject - OBJ_DINO_RAPTOR);
     case OBJ_RAKE:       return "RAKE";
@@ -2984,6 +3003,15 @@ static void DrawObjectIcon(Graphics* g, LawnApp* theApp, int theObject, float x,
         break;
     case OBJ_DARK_DRAGON:
         DrawArtFit(g, "sky_dragon", x + 2 * aS, y, 40 * aS);
+        break;
+    case OBJ_MECHASAUR:
+        DrawArtFit(g, "jurassic_zombot", x + 2 * aS, y, 40 * aS);
+        break;
+    case OBJ_BULLY:
+        DinoMarsh_DrawBullyIcon(g, theApp, x, y, theSize);
+        break;
+    case OBJ_BRONTO_STOMP:
+        DinoMarsh_DrawStompIcon(g, x, y, theSize);
         break;
     case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
         DinoMarsh_DrawKindIcon(g, theObject - OBJ_DINO_RAPTOR, x, y, theSize);
@@ -3103,6 +3131,9 @@ static std::string BarEntryName(int theEntry)
     case OBJ_IMP_ATTACKER: return "Imp Attacker";
     case OBJ_IMP_CARRIER:  return "Imp Carrier";
     case OBJ_DARK_DRAGON:  return "Zombot Dark Dragon";
+    case OBJ_BULLY:        return "Bully Zombie";
+    case OBJ_MECHASAUR:    return "Zombot Dinotronic Mechasaur";
+    case OBJ_BRONTO_STOMP: return "Brontosaurus Stomp (3x3)";
     case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
         return DinoMarsh_KindName(theEntry - OBJ_DINO_RAPTOR);
     case OBJ_RAKE:       return "Rake";
@@ -3416,12 +3447,14 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
             if (aBarIndex < static_cast<int>(aBar.size()))
             {
                 int aEntry = aBar[aBarIndex];
-                bool aIsZombie = aEntry < static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES) || aEntry == OBJ_AMBUSH ||
+                bool aIsZombie = aEntry < static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES) || aEntry == OBJ_AMBUSH || aEntry == OBJ_BULLY ||
                     (IsAirEntry(aEntry) && aEntry != OBJ_DARK_DRAGON);
                 std::string aNote = aIsZombie && aEntry != ZombieType::ZOMBIE_BOSS ? SpawnNote() : "";
                 if (EntryLocked(theBoard->mApp, aEntry))
                     DrawSandboxTooltip(g, SLOTS_X + aSlot * SLOT_W + (SLOT_W - 2) / 2, BAR_Y - 4, true, "???",
-                        aEntry == OBJ_DARK_DRAGON ? "BEAT SKY 5 TO UNLOCK" : IsDinoEntry(aEntry) ? "SEE IT IN DINO MARSH TO UNLOCK" : "MEET IT IN EXTRA LEVELS TO UNLOCK");
+                        aEntry == OBJ_DARK_DRAGON ? "BEAT SKY 5 TO UNLOCK" : aEntry == OBJ_MECHASAUR ? "BEAT JURASSIC MARSH 5 TO UNLOCK" :
+                        aEntry == OBJ_BULLY ? "MEET ONE IN DINO MARSH TO UNLOCK" : aEntry == OBJ_BRONTO_STOMP ? "SEE IT IN JURASSIC MARSH 5 TO UNLOCK" :
+                        IsDinoEntry(aEntry) ? "SEE IT IN DINO MARSH TO UNLOCK" : "MEET IT IN EXTRA LEVELS TO UNLOCK");
                 else
                     DrawSandboxTooltip(g, SLOTS_X + aSlot * SLOT_W + (SLOT_W - 2) / 2, BAR_Y - 4, true, BarEntryName(aEntry), aNote);
             }
@@ -3733,6 +3766,37 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
             break;
         case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
             DinoMarsh_SandboxSpawn(theBoard, gSandbox.mHeldZombie - OBJ_DINO_RAPTOR, aRow, x);
+            break;
+        case OBJ_BULLY:
+        {
+            Zombie* aBully = theBoard->AddZombieInRow(ZombieType::ZOMBIE_NORMAL, aRow, Zombie::ZOMBIE_WAVE_DEBUG);
+            if (aBully)
+            {
+                aBully->mPosX = std::clamp(static_cast<float>(x - 60), -40.0f, 760.0f);
+                aBully->mX = static_cast<int>(aBully->mPosX);
+                DinoMarsh_MakeBully(aBully);
+                ApplySpawnToggles(aBully);
+            }
+            aApp->PlaySample(SOUND_PLANT);
+            break;
+        }
+        case OBJ_MECHASAUR:
+        {
+            bool aHasBoss = false;
+            for (Zombie* aZombie : theBoard->mZombies)
+                if (!aZombie->mDead && aZombie->mSkyDragon)
+                    aHasBoss = true;   // one boss at a time
+            if (!aHasBoss)
+            {
+                if (Zombie* aMech = theBoard->AddZombieInRow(ZombieType::ZOMBIE_NORMAL, 2, Zombie::ZOMBIE_WAVE_DEBUG))
+                    SkyCity_MakeMechasaur(aMech);
+            }
+            aApp->PlaySample(SOUND_PLANT);
+            break;
+        }
+        case OBJ_BRONTO_STOMP:
+            if (aCol >= 0)
+                DinoMarsh_SandboxStomp(theBoard, aCol, aRow);
             break;
         default:
             SpawnZombie(theBoard, static_cast<ZombieType>(gSandbox.mHeldZombie), aRow, x);
