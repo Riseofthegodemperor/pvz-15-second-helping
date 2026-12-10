@@ -289,6 +289,17 @@ static const int REBELLION_HP = 1000;         // your health
 static const int REBELLION_ENEMY_HP = 1500;   // theirs: they get more
 static ModChallengeState gChallenge;
 
+// PvZ 1.5 Jurassic Marsh: its own page in the More menu. Its levels are Dino Marsh with mExtraLevel set.
+static const int NUM_JURASSIC_LEVELS = 1;
+static const int JURASSIC_LEVEL = 4;       // level 1: waves and zombies like level 1-4 (10 waves, five lanes)
+static const char* kJurassicNames[NUM_JURASSIC_LEVELS] = { "First Steps" };
+static const char* kJurassicInfo[NUM_JURASSIC_LEVELS] = { "Easy: 10 waves. The dinosaurs come twice and leave sooner." };
+
+int Cheats_JurassicLevel()
+{
+    return gChallenge.mType == CHALLENGE_DINO_MARSH ? std::clamp(gChallenge.mExtraLevel, 0, NUM_JURASSIC_LEVELS) : 0;
+}
+
 static const char* ChallengeName(int theType)
 {
     switch (theType)
@@ -645,6 +656,8 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
         else
             aMessage = std::format("You beat Sky {}: {} again!", aLevel, aName);
     }
+    else if (Cheats_JurassicLevel() > 0)
+        aMessage = std::format("You beat Jurassic Marsh {}: {}!", Cheats_JurassicLevel(), kJurassicNames[Cheats_JurassicLevel() - 1]);
     else
         aMessage = std::format("You beat {} on level {}-{}!", ChallengeName(gChallenge.mType), (gChallenge.mLevel - 1) / 10 + 1, (gChallenge.mLevel - 1) % 10 + 1);
     theApp->KillBoard();          // challenge still active, so the real Adventure save is left alone
@@ -665,7 +678,9 @@ void Cheats_LeaveChallenge(LawnApp* theApp)
 
 void Cheats_DecorateLevelName(std::string& theLevelName)
 {
-    if (gChallenge.mType != CHALLENGE_NONE)
+    if (Cheats_JurassicLevel() > 0)
+        theLevelName = std::format("Jurassic Marsh {}: {}", Cheats_JurassicLevel(), kJurassicNames[Cheats_JurassicLevel() - 1]);
+    else if (gChallenge.mType != CHALLENGE_NONE)
         theLevelName = std::format("{} - {}", ChallengeName(gChallenge.mType), theLevelName);
 }
 
@@ -1352,10 +1367,13 @@ static const Rect kArrowRect(24, 252, 176, 46);
 class MoreMenuWidget : public Widget
 {
 public:
-    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA };
+    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC };
+    // main page buttons: Sandbox, Challenges, Jurassic Marsh, and Extra Levels once Sky City is beaten
+    enum MainId { MAIN_SANDBOX, MAIN_CHALLENGES, MAIN_JURASSIC, MAIN_EXTRA };
     static constexpr int kNumExtraLevels = 5;
     static Rect ExtraLevelButton(int i) { return Rect(170, 158 + i * 60, 460, 54); }
-    int NumMainButtons() const { return SkyCityBeaten(mApp) ? 3 : 2; }
+    int NumMainButtons() const { return SkyCityBeaten(mApp) ? 4 : 3; }
+    static Rect JurassicLevelButton(int i) { return Rect(170, 170 + i * 60, 460, 54); }
 
     LawnApp*    mApp;
     int         mPage = PAGE_MAIN;
@@ -1369,9 +1387,9 @@ public:
     static Rect BackRect()       { return Rect(300, 462, 200, 48); }
     Rect MainButton(int i) const
     {
-        if (NumMainButtons() == 3)
-            return Rect(250, 160 + i * 96, 300, 66);
-        return Rect(250, 175 + i * 120, 300, 70);
+        if (NumMainButtons() == 4)
+            return Rect(250, 154 + i * 74, 300, 52);
+        return Rect(250, 160 + i * 96, 300, 66);
     }
     static Rect ChallengeButton(int i) { return Rect(144 + (i % 3) * 172, 152 + (i / 3) * 98, 166, 92); }
     static constexpr int kNumChallenges = CHALLENGE_SKY_CITY + 1;   // the cards (Extra Levels have their own page), Dino Marsh last
@@ -1524,15 +1542,28 @@ public:
         if (mPage == PAGE_MAIN)
         {
             PvzpDrawString(g, "MORE", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
-            const char* aNames[3] = { "SANDBOX", "CHALLENGES", "EXTRA LEVELS" };
-            const char* aInfo[3] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "New levels with new rewards" };
+            const char* aNames[4] = { "SANDBOX", "CHALLENGES", "JURASSIC MARSH", "EXTRA LEVELS" };
+            const char* aInfo[4] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Dinosaur levels on the marsh", "New levels with new rewards" };
+            bool aSmall = NumMainButtons() == 4;
             for (int i = 0; i < NumMainButtons(); i++)
             {
                 Rect aRect = MainButton(i);
                 DrawWoodButton(g, aRect, Over(aRect));
-                PvzpDrawString(g, aNames[i], aRect.mX + aRect.mWidth / 2, aRect.mY + 44, FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
-                PvzpDrawString(g, aInfo[i], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + (NumMainButtons() == 3 ? 18 : 22), FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
+                PvzpDrawString(g, aNames[i], aRect.mX + aRect.mWidth / 2, aRect.mY + (aSmall ? 37 : 44), FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
+                PvzpDrawString(g, aInfo[i], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + (aSmall ? 16 : 18), aSmall ? FONT_BRIANNETOD12 : FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
             }
+        }
+        else if (mPage == PAGE_JURASSIC)
+        {
+            PvzpDrawString(g, "JURASSIC MARSH", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
+            for (int i = 0; i < NUM_JURASSIC_LEVELS; i++)
+            {
+                Rect aRect = JurassicLevelButton(i);
+                DrawWoodButton(g, aRect, Over(aRect));
+                PvzpDrawString(g, std::format("LEVEL {}: {}", i + 1, kJurassicNames[i]), aRect.mX + 14, aRect.mY + 24, FONT_HOUSEOFTERROR20, aCream, DS_ALIGN_LEFT);
+                PvzpDrawString(g, kJurassicInfo[i], aRect.mX + 14, aRect.mY + 44, FONT_BRIANNETOD12, Color(255, 235, 190), DS_ALIGN_LEFT);
+            }
+            PvzpDrawString(g, "For the full challenge, play Dino Marsh in CHALLENGES.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
         }
         else if (mPage == PAGE_EXTRA)
         {
@@ -1686,10 +1717,29 @@ public:
                 mApp->PlaySample(SOUND_TAP);
                 mPage = PAGE_CHALLENGES;
             }
-            else if (NumMainButtons() == 3 && MainButton(2).Contains(x, y))
+            else if (MainButton(MAIN_JURASSIC).Contains(x, y))
+            {
+                mApp->PlaySample(SOUND_TAP);
+                mPage = PAGE_JURASSIC;
+            }
+            else if (NumMainButtons() == 4 && MainButton(MAIN_EXTRA).Contains(x, y))
             {
                 mApp->PlaySample(SOUND_TAP);
                 mPage = PAGE_EXTRA;
+            }
+        }
+        else if (mPage == PAGE_JURASSIC)
+        {
+            for (int i = 0; i < NUM_JURASSIC_LEVELS; i++)
+            {
+                if (!JurassicLevelButton(i).Contains(x, y))
+                    continue;
+                mApp->PlaySample(SOUND_GRAVEBUTTON);
+                gChallenge.mPendingType = CHALLENGE_DINO_MARSH;
+                gChallenge.mPendingLevel = JURASSIC_LEVEL;
+                gChallenge.mPendingExtraLevel = i + 1;
+                Cheats_CloseMoreMenu(mApp);
+                return;
             }
         }
         else if (mPage == PAGE_EXTRA)

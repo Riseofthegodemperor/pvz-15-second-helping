@@ -55,6 +55,13 @@ enum DinoType { DINO_RAPTOR, DINO_STEGO, DINO_PTERO, DINO_TREX, DINO_ANKY, NUM_D
 static const int DINO_FIRST_WAVE = 3;        // the first herd comes with wave 3...
 static const int DINO_WAVE_GAP = 4;          // ...then every 4 waves
 static const int DINO_MAX_STAY = 4500;       // 45 seconds: whoever's still here then wanders off
+
+// Jurassic Marsh 1 is the easy one: the herd comes with waves 4 and 10, does less and leaves sooner
+static bool Easy() { return Cheats_JurassicLevel() == 1; }
+static int FirstWave() { return Easy() ? 4 : DINO_FIRST_WAVE; }
+static int WaveGap()   { return Easy() ? 6 : DINO_WAVE_GAP; }
+static int MaxStay()   { return Easy() ? 3000 : DINO_MAX_STAY; }
+static int Limit(int theNormal, int theEasy) { return Easy() ? theEasy : theNormal; }
 static const int DINO_ARRIVE_TICKS = 50;
 static const int DINO_LEAVE_TICKS = 80;
 
@@ -297,7 +304,7 @@ static void UpdateRaptor(Board* theBoard, Dino& theDino)
         theBoard->mApp->PlaySample(SOUND_BONK);
         theDino.mAction = 25;
         theDino.mCooldown = 120;
-        if (++theDino.mDone >= 5)
+        if (++theDino.mDone >= Limit(5, 3))
             Leave(theDino);
         return;
     }
@@ -338,7 +345,7 @@ static void UpdateStego(Board* theBoard, Dino& theDino)
     theBoard->mApp->PlaySample(SOUND_SWING);
     theDino.mAction = 80;
     theDino.mCooldown = 220;
-    if (++theDino.mDone >= 3)
+    if (++theDino.mDone >= Limit(3, 2))
         Leave(theDino);
 }
 
@@ -362,7 +369,7 @@ static void UpdatePtero(Board* theBoard, Dino& theDino)
         }
         theDino.mCarrying = ZombieID::ZOMBIEID_NULL;
         theDino.mCooldown = 200;
-        if (theDino.mDone >= 3)
+        if (theDino.mDone >= Limit(3, 2))
             Leave(theDino);
         return;
     }
@@ -457,7 +464,7 @@ static void UpdateAnky(Board* theBoard, Dino& theDino)
         theBoard->mApp->PlaySample(SOUND_SWING);
         theDino.mAction = 30;
         theDino.mCooldown = 90;
-        if (++theDino.mDone >= 6)
+        if (++theDino.mDone >= Limit(6, 4))
             Leave(theDino);
         return;
     }
@@ -580,7 +587,7 @@ void DinoMarsh_Update(Board* theBoard)
 
     // a new herd with wave 3, 7, 11... once the last one has gone
     int aWave = theBoard->mCurrentWave;
-    if (!aSandbox && gDinos.empty() && aWave != gLastHerdWave && aWave >= DINO_FIRST_WAVE && (aWave - DINO_FIRST_WAVE) % DINO_WAVE_GAP == 0)
+    if (!aSandbox && gDinos.empty() && aWave != gLastHerdWave && aWave >= FirstWave() && (aWave - FirstWave()) % WaveGap() == 0)
     {
         gLastHerdWave = aWave;
         SpawnHerd(theBoard);
@@ -616,7 +623,7 @@ void DinoMarsh_Update(Board* theBoard)
             default: break;
             }
         }
-        if (aDino.mAge > DINO_MAX_STAY && aDino.mCarrying == ZombieID::ZOMBIEID_NULL)
+        if (aDino.mAge > MaxStay() && aDino.mCarrying == ZombieID::ZOMBIEID_NULL)
             Leave(aDino);
         i++;
     }

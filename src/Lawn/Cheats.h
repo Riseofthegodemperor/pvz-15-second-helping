@@ -101,6 +101,7 @@ void                    Cheats_OnPlantAdded(Board* theBoard, Plant* thePlant);
 bool                    Cheats_PlantColumn();
 bool                    Cheats_IsSkyCity();
 bool                    Cheats_IsDinoMarsh();
+int                     Cheats_JurassicLevel();   // PvZ 1.5: 1.. on a Jurassic Marsh level, 0 on the Dino Marsh challenge or anything else
 int                     Cheats_SkyNumWaves(int theNumWaves);
 int                     Cheats_ExtraLevel();
 void                    SkyCity_MakeCarrier(Zombie* theZombie);
