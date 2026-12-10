@@ -32,6 +32,7 @@ void            MegaGatling_Setup(Plant* thePlant);                    // black 
 void            MegaGatling_Fuse(Plant* thePlant, SeedType theSeedType);
 void            MegaGatling_Update(Plant* thePlant);                   // now and then: Plant Food by itself
 void            MegaGatling_VolleyTick(Plant* thePlant);               // extra shots from its fusion
+bool            MegaGatling_PlantFoodTick(Plant* thePlant, int theTick); // his Plant Food storm, changed by the fusion
 ProjectileType  MegaGatling_ProjectileType(Plant* thePlant, ProjectileType theType);
 void            MegaGatling_OnFire(Plant* thePlant, Projectile* theProjectile, int theRow, PlantWeapon theWeapon);
 void            MegaGatling_DrawBadge(Plant* thePlant, Sexy::Graphics* g, float theX, float theY);

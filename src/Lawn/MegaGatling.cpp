@@ -126,12 +126,42 @@ static void FireInRow(Plant* thePlant, int theRow)
     thePlant->Fire(nullptr, theRow, PlantWeapon::WEAPON_PRIMARY);
 }
 
-// called every tick of a Gatling Pea's volley, after its own 4 shots
-// While he's on Plant Food, only a Snow Pea fusion changes anything (his peas stay frozen)
 static bool OnPlantFood(Plant* thePlant)
 {
     return thePlant->mPlantFoodCountdown > 0;
 }
+
+// PvZ 1.5 (Danny): his Plant Food storm changes with his fusion
+//   Snow Pea: freezes his lane first, and the storm is frozen peas
+//   Repeater: twice as many peas      Gatling Pea: three times as many
+//   Threepeater: the storm also goes into the lanes above and below
+//   Split Pea: every shot also fires one backwards
+//   Skyshooter: lots of the peas knock zombies back
+bool MegaGatling_PlantFoodTick(Plant* thePlant, int theTick)
+{
+    if (!thePlant->mMegaGatling)
+        return false;
+    SeedType aFusion = thePlant->mMegaFusion;
+    bool aMain = theTick % 3 == 0;
+    bool aShoot = aMain;
+    if (aFusion == SeedType::SEED_REPEATER)
+        aShoot = theTick % 3 != 2;   // 2 of every 3 ticks
+    else if (aFusion == SeedType::SEED_GATLINGPEA)
+        aShoot = true;               // every tick
+    if (!aShoot)
+        return true;
+    thePlant->Fire(nullptr, thePlant->mRow, PlantWeapon::WEAPON_PRIMARY);
+    if (aMain && aFusion == SeedType::SEED_THREEPEATER)
+    {
+        FireInRow(thePlant, thePlant->mRow - 1);
+        FireInRow(thePlant, thePlant->mRow + 1);
+    }
+    if (aMain && aFusion == SeedType::SEED_SPLITPEA)
+        thePlant->Fire(nullptr, thePlant->mRow, PlantWeapon::WEAPON_SECONDARY);
+    return true;
+}
+
+// called every tick of a Gatling Pea's volley, after its own 4 shots (not on Plant Food: see above)
 
 void MegaGatling_VolleyTick(Plant* thePlant)
 {
@@ -178,8 +208,6 @@ void MegaGatling_OnFire(Plant* thePlant, Projectile* theProjectile, int theRow, 
         return;
     if (thePlant->mMegaFusion == SeedType::SEED_SNOWPEA)
         thePlant->mApp->PlayFoley(FoleyType::FOLEY_SNOW_PEA_SPARKLES);
-    if (OnPlantFood(thePlant))
-        return;
     if (theRow < thePlant->mRow)
     {
         theProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER;
@@ -197,7 +225,7 @@ void MegaGatling_OnFire(Plant* thePlant, Projectile* theProjectile, int theRow, 
         theProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
         theProjectile->mDamageRangeFlags = thePlant->GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
     }
-    if (thePlant->mMegaFusion == SeedType::SEED_SKYSHOOTER && Sexy::Rand(100) < 12)
+    if (thePlant->mMegaFusion == SeedType::SEED_SKYSHOOTER && Sexy::Rand(100) < (OnPlantFood(thePlant) ? 40 : 12))
         theProjectile->mKnockback = true;
 }
 

@@ -322,9 +322,9 @@ void Projectile::CheckForCollision()
 		return;
 	}
 
-	if ((mProjectileType == ProjectileType::PROJECTILE_PEA || mProjectileType == ProjectileType::PROJECTILE_STAR) && mShadowY - mPosY > 90.0f)
+	if ((mProjectileType == ProjectileType::PROJECTILE_PEA || mProjectileType == ProjectileType::PROJECTILE_STAR) && mShadowY - mPosY > 90.0f && !mImpShot)
 	{
-		return;
+		return;   // (PvZ 1.5: a batted-back Imp Attacker shot flies high but still hits zombies in its lane)
 	}
 
 	if (mMotionType == ProjectileMotion::MOTION_FLOAT_OVER)
@@ -337,7 +337,7 @@ void Projectile::CheckForCollision()
 		Plant* aPlant = FindCollisionTargetPlant();
 		if (aPlant && aPlant->mSeedType == SeedType::SEED_SPINAPPLE)
 		{
-			// PvZ 1.5 Spinapple: bats the shot straight back where it came from, harder
+			// PvZ 1.5 Spinapple: bats the shot straight back where it came from, harder, into the first zombie in its lane
 			mProjectileType = ProjectileType::PROJECTILE_PEA;
 			mMotionType = ProjectileMotion::MOTION_STRAIGHT;
 			mCheatReversed = false;

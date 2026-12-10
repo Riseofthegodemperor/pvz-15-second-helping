@@ -285,7 +285,7 @@ std::string Family_AlmanacDescription(SeedType theSeedType)
                "{KEYWORD}Special:{STAT} planted on his own, no Repeater needed\n"
                "{KEYWORD}Special:{STAT} now and then uses Plant Food by himself\n"
                "{KEYWORD}Fusion:{STAT} plant one peashooter on him (Snow Pea, Repeater, Threepeater, Split Pea, Gatling Pea or Skyshooter). "
-               "One at a time; a new one replaces the old\n{SHORTLINE}\n"
+               "One at a time; a new one replaces the old. His Plant Food storm changes with it\n{SHORTLINE}\n"
                "{FLAVOR}The black helmet isn't for protection. \"It's for intimidation,\" he says. Nobody has the heart to tell him it isn't working.";
     }
     if (theSeedType == SeedType::SEED_ICEBERG_LETTUCE)

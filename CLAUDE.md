@@ -148,6 +148,7 @@ The plant definition array in `Plant.cpp` **must follow the enum order**.
     Threepeater, Split Pea, Gatling Pea, Skyshooter. Not allowed: Peashooter, another Mega,
     Starfruit or Torchwood (Bubba was clear the Appease-mint family isn't the fusion list). Only one
     fusion at a time; a new one replaces the old. The result is stored in `mMegaFusion`.
+    His Plant Food storm follows the fusion (`MegaGatling_PlantFoodTick`): Snow freezes the lane, Repeater 2x and Gatling 3x the peas, Threepeater adds the lanes above and below, Split Pea fires backwards too, Skyshooter knocks back more often.
 
     | Fusion | What it does | How he looks |
     |---|---|---|

@@ -8,6 +8,7 @@
 #include "PlantFood.h"
 #include "Families.h"
 #include "MegaDoom.h"   // PvZ 1.5
+#include "MegaGatling.h"
 #include "Challenge.h"
 #include "ZenGarden.h"
 #include "Projectile.h"
@@ -1423,7 +1424,7 @@ const char* PlantFood_AlmanacText(SeedType theSeedType)
     case SeedType::SEED_MARIGOLD:       return "drops 3 gold coins";
     case SeedType::SEED_MELONPULT:      return "lobs at every zombie on screen";
     case SeedType::SEED_GATLINGPEA:
-    case SeedType::SEED_MEGA_GATLING:   return "a storm of peas";
+    case SeedType::SEED_MEGA_GATLING:   return "a storm of peas that changes with his fusion";
     case SeedType::SEED_TWINSUNFLOWER:  return "makes 250 sun";
     case SeedType::SEED_GLOOMSHROOM:    return "huge fume blasts";
     case SeedType::SEED_CATTAIL:        return "spikes every zombie on screen";
@@ -1479,6 +1480,8 @@ bool PlantFood_Apply(Plant* thePlant, bool theFromBoost)
     case SeedType::SEED_SCAREDYSHROOM:
     case SeedType::SEED_STARFRUIT:
         thePlant->mPlantFoodCountdown = 300;
+        if (thePlant->mMegaGatling && thePlant->mMegaFusion == SeedType::SEED_SNOWPEA)
+            FreezeRow(thePlant, thePlant->mRow);   // PvZ 1.5: a Snow Pea fusion freezes his lane first
         break;
 
     case SeedType::SEED_SEASHROOM:
@@ -1823,6 +1826,8 @@ void PlantFood_UpdatePlant(Plant* thePlant)
         break;
 
     case SeedType::SEED_GATLINGPEA:
+        if (MegaGatling_PlantFoodTick(thePlant, aTick))
+            break;   // PvZ 1.5: a Mega Gatling's storm follows his fusion
         if (aTick % 3 == 0)
             thePlant->Fire(nullptr, thePlant->mRow, PlantWeapon::WEAPON_PRIMARY);
         break;
