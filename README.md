@@ -1,5 +1,9 @@
 # PvZ 1.5: Second Helping
 
+<div align="center">
+  <img src="mod-art/pvz15_title_logo.png" alt="PvZ 1.5: Second Helping" width="450">
+</div>
+
 **PvZ 1.5** is a fan-made mod of *Plants vs. Zombies: Game of the Year Edition*. It keeps the whole original game and adds new worlds, plants, zombies, bosses, challenges and a Sandbox mode on top.
 
 It runs on [PvZ-Portable](https://github.com/wszqkzqk/PvZ-Portable), an open-source C++ remake of the game's engine. The original PvZ-Portable readme is kept in [README-PvZ-Portable.md](README-PvZ-Portable.md).
@@ -18,6 +22,8 @@ Three new worlds in the **MORE** menu's **Extra Levels** page, each with 5 level
 - **Jurassic Marsh:** a swamp where dinosaurs (Raptor, Stegosaurus, Pterodactyl, T-Rex, Ankylosaurus) help the zombies by kicking, flinging and carrying them. Watch out for the tough Bully Zombie. Level 5 is the **Zombot Dinotronic Mechasaur**, with a Brontosaurus that stomps your plants.
 - **Great Wall:** a flat stone wall where every plant needs a Flower Pot. Open it from the **TRAVEL TO GREAT WALL** button at the bottom of the Achievements screen. Level 5 is Dr. Zomboss as the **Ox-Demon King**. Beating level 1 unlocks a Great Wall Flower Pot skin, which you can switch on and off in the Almanac.
 
+<table><tr><td align="center"><img src="mod-art/sky_dragon.png" height="80"><br>Zombot Dark Dragon</td><td align="center"><img src="mod-art/imp_ship.png" height="80"><br>Imp Attacker's ship</td><td align="center"><img src="mod-art/jurassic_zombot.png" height="80"><br>Zombot Mechasaur</td><td align="center"><img src="mod-art/gw_ox_head.png" height="80"><br>Ox-Demon King</td><td align="center"><img src="mod-art/gw_pot.png" height="80"><br>Great Wall pot</td></tr></table>
+
 ### New plants
 
 - **Sky plants:** Skyshooter, Spinapple (bats Imp Attacker shots back), Moon Bean and Sky Pot, won in Sky City.
@@ -25,6 +31,8 @@ Three new worlds in the **MORE** menu's **Extra Levels** page, each with 5 level
 - **Mega plants** from the shop: Mega Gatling Pea (fuse other peashooters onto him for new powers), Mega Doom-shroom (grows, blasts and leaves lava), Mega Threepeater and Mega Chomper.
 - **More plants:** Iceberg Lettuce, Macadamia and Hurrikale.
 - **Plant Food** for every plant, with its own power for each one.
+
+<table><tr><td align="center"><img src="mod-art/spinapple.png" height="80"><br>Spinapple</td><td align="center"><img src="mod-art/moon_bean.png" height="80"><br>Moon Bean</td><td align="center"><img src="mod-art/hurrikale_head.png" height="80"><br>Hurrikale</td><td align="center"><img src="mod-art/mega_doom_5.png" height="80"><br>Mega Doom-shroom</td><td align="center"><img src="mod-art/mega_threepeater.png" height="80"><br>Mega Threepeater</td></tr></table>
 
 ### Challenges
 
