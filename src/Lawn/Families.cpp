@@ -14,6 +14,7 @@
 #include <vector>
 #include "ModArt.h"
 #include "Primal.h"   // PvZ 1.5
+#include "PvZ15Debug.h" // PvZ 1.5: in-game debug logging
 
 using namespace Sexy;
 
@@ -146,7 +147,19 @@ Color Family_Color(PlantFamily theFamily)
 
 bool Family_IsNewPlant(SeedType theSeedType)
 {
-    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_CHOMPER;
+    // PvZ 1.5: extended range to include all 4 Bubba plants (SOLAR_PEA..BLACKBERRY_CANNON)
+    if (theSeedType >= SeedType::SEED_SOLAR_PEA && theSeedType <= SeedType::SEED_BLACKBERRY_CANNON)
+    {
+        static bool sLoggedBubba[4] = {};
+        int aIdx = theSeedType - SeedType::SEED_SOLAR_PEA;
+        if (aIdx >= 0 && aIdx < 4 && !sLoggedBubba[aIdx])
+        {
+            static const char* kNames[] = { "Solar Pea", "Lunar Shroom", "Mirror Pea", "Blackberry Cannon" };
+            PvZ15Log("[Fix1] Almanac: %s added to new-plant list", kNames[aIdx]);
+            sLoggedBubba[aIdx] = true;
+        }
+    }
+    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_BLACKBERRY_CANNON;
 }
 
 const char* Family_NewPlantName(SeedType theSeedType)

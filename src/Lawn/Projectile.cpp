@@ -38,6 +38,7 @@
 #include "graphics/Graphics.h"
 #include "ModArt.h"
 #include "MegaDoom.h"
+#include "PvZ15Debug.h" // PvZ 1.5: in-game debug logging
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_PEA, .mImageRow = 0, .mDamage = 20 },
@@ -1265,6 +1266,16 @@ void Projectile::Draw(Graphics* g)
 		aMirror = true;
 	}
 
+	// PvZ 1.5: Lunar Shroom fires puffshroom spore on land, seashroom (cyan tint) on water
+	bool aIsSeaShroom = (mProjectileType == ProjectileType::PROJECTILE_PUFF && mBoard &&
+		mBoard->mPlantRow[mRow] == PlantRowType::PLANTROW_POOL);
+	static bool sLunarLog[2] = {};
+	if (mProjectileType == ProjectileType::PROJECTILE_PUFF && !sLunarLog[(int)aIsSeaShroom])
+	{
+		PvZ15Log("[Fix5] LunarShroom: drawing %s spore (row=%d)", aIsSeaShroom ? "seashroom" : "puffshroom", mRow);
+		sLunarLog[(int)aIsSeaShroom] = true;
+	}
+
 	if (aImage)
 	{
 		PVZP_ASSERT(aProjectileDef.mImageRow < aImage->mNumRows);
@@ -1286,17 +1297,31 @@ void Projectile::Draw(Graphics* g)
 				aIceG.SetColor(Color(20, 80, 200));
 				aIceG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
 			}
-			else if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)  // PvZ 1.5: Bubba's solar beam art
+			else if (aIsSeaShroom)   // PvZ 1.5: seashroom puff on water lanes -- cyan tint
+			{
+				Graphics aSeaG(*g);
+				aSeaG.SetColorizeImages(true);
+				aSeaG.SetColor(Color(80, 200, 220));
+				aSeaG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
+				aSeaG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+				aSeaG.SetColor(Color(0, 60, 150));
+				aSeaG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
+			}
+			else if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)  // PvZ 1.5: Bubba's solar beam art (Hyper Beam style)
 			{
 				Image* aBeamImg = ModArt_Get("solar_beam");
 				if (aBeamImg)
 				{
 					int aBW = aBeamImg->mWidth;
 					int aBH = aBeamImg->mHeight;
-					// Right edge at projectile position; beam trails behind it as it travels
+					// Grow beam from plant mouth to current tip: width = distance traveled
+					// g origin is at projectile tip; plant mouth is (-traveled_distance, 0)
+					int aBeamWidth = std::max(1, (int)(mProjectileAge * mVelX));
 					Rect aSrc(0, 0, aBW, aBH);
-					Rect aDst(-aBW, (aCelHeight - aBH) / 2, aBW, aBH);
-					g->DrawImage(aBeamImg, aDst, aSrc);
+					Rect aDst(-aBeamWidth, (aCelHeight - aBH) / 2, aBeamWidth, aBH);
+					Graphics aBeamG(*g);
+					aBeamG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+					aBeamG.DrawImage(aBeamImg, aDst, aSrc);
 				}
 			}
 			else
@@ -1308,7 +1333,9 @@ void Projectile::Draw(Graphics* g)
 			float aOffsetY = mPosZ + mPosY + aCelHeight * 0.5f;
 			SexyTransform2D aTransform;
 			PvzpScaleRotateTransformMatrix(aTransform, aOffsetX + mBoard->mX, aOffsetY + mBoard->mY, mRotation, aScale, aScale);
-			PvzpBltMatrix(g, aImage, aTransform, g->mClipRect, mLettuce ? Color(70, 150, 255) : Color::White, g->mDrawMode, aSrcRect);
+			// PvZ 1.5: seashroom puff on water lanes gets cyan tint; puffshroom on land stays white
+			Color aDrawColor = mLettuce ? Color(70, 150, 255) : (aIsSeaShroom ? Color(80, 200, 220) : Color::White);
+			PvzpBltMatrix(g, aImage, aTransform, g->mClipRect, aDrawColor, g->mDrawMode, aSrcRect);
 			if (mLettuce)   // icy blue glow on top
 				PvzpBltMatrix(g, aImage, aTransform, g->mClipRect, Color(20, 80, 200), Graphics::DRAWMODE_ADDITIVE, aSrcRect);
 		}

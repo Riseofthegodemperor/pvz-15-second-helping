@@ -36,6 +36,7 @@
 #include "graphics/Graphics.h"
 #include "Primal.h"   // PvZ 1.5
 #include "ModArt.h"   // PvZ 1.5
+#include "PvZ15Debug.h"
 
 constexpr const int SLOT_MACHINE_TIME = 400;
 constexpr const int CONVEYOR_SPEED = 4;
@@ -309,9 +310,17 @@ void SeedPacketDrawSeed(Graphics* g, float x, float y, SeedType theSeedType, See
 				Image* aArt = ModArt_Get(e.n);
 				if (aArt)
 				{
-					// Center horizontally and bottom-align in the ~42x58 portrait area (x+4..x+46, y+5..y+63)
+					// Center in the 42x58 portrait area (x+4..x+46, y+5..y+63).
+					// _sm art is generated fit-within 42x58, so this never overflows.
 					int aLeft = (int)(x + 4.0f + (42.0f - aArt->GetWidth()) * 0.5f);
-					int aTop  = (int)(y + 63.0f - aArt->GetHeight());
+					int aTop  = (int)(y + 5.0f + (58.0f - aArt->GetHeight()) * 0.5f);
+					static bool sPktLogged[4] = {};
+					int aPI = (int)aSeedType - (int)SeedType::SEED_SOLAR_PEA;
+					if (aPI >= 0 && aPI < 4 && !sPktLogged[aPI])
+					{
+						PvZ15Log("[Fix6] SeedPacket %s: art %dx%d centered at (%d,%d) in 42x58 window", e.n, aArt->GetWidth(), aArt->GetHeight(), aLeft, aTop);
+						sPktLogged[aPI] = true;
+					}
 					Rect aSrc(0, 0, aArt->GetWidth(), aArt->GetHeight());
 					Rect aDst(aLeft, aTop, aArt->GetWidth(), aArt->GetHeight());
 					g->DrawImage(aArt, aDst, aSrc);  // preserves current colorize (gray/dark overlay)

@@ -22,13 +22,14 @@ HEADER = os.path.join(ROOT, "src", "Lawn", "ModArtData.h")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 # Plant art images that need auto-sized variants.
-# Key = source file base name (in mod-art/). Value = list of (packed_name, target_width_px).
-# Heights are computed by keeping aspect ratio.
+# Key = source file base name (in mod-art/).
+# Value = list of (packed_name, max_width_px, max_height_px_or_None).
+# _sm uses fit-within 42×58 (seed packet portrait window); others keep aspect ratio.
 PLANT_ART_VARIANTS = {
-    "solar_pea":          [("solar_pea", 70), ("solar_pea_sm", 42), ("solar_pea_al", 100)],
-    "lunar_shroom":       [("lunar_shroom", 70), ("lunar_shroom_sm", 42), ("lunar_shroom_al", 100)],
-    "mirror_pea":         [("mirror_pea", 70), ("mirror_pea_sm", 42), ("mirror_pea_al", 100)],
-    "blackberry_cannon":  [("blackberry_cannon", 70), ("blackberry_cannon_sm", 42), ("blackberry_cannon_al", 100)],
+    "solar_pea":          [("solar_pea", 70, None), ("solar_pea_sm", 42, 58), ("solar_pea_al", 100, None)],
+    "lunar_shroom":       [("lunar_shroom", 70, None), ("lunar_shroom_sm", 42, 58), ("lunar_shroom_al", 100, None)],
+    "mirror_pea":         [("mirror_pea", 70, None), ("mirror_pea_sm", 42, 58), ("mirror_pea_al", 100, None)],
+    "blackberry_cannon":  [("blackberry_cannon", 70, None), ("blackberry_cannon_sm", 42, 58), ("blackberry_cannon_al", 100, None)],
 }
 
 # All variant packed names (not stored as source files in mod-art/)
@@ -37,18 +38,59 @@ _VARIANT_NAMES = {v[0] for variants in PLANT_ART_VARIANTS.values() for v in vari
 _SOURCE_NAMES = set(PLANT_ART_VARIANTS.keys())
 
 
-def resize_png(src_bytes: bytes, target_w: int) -> bytes:
-    """High-quality downscale to target_w px wide (keeps aspect ratio, keeps alpha)."""
+def _get_pil():
     try:
         from PIL import Image
+        return Image
     except ImportError:
         sys.exit("Pillow not found. Install it: pip install Pillow")
+
+
+def _premultiply(img):
+    """Convert straight-alpha RGBA to premultiplied RGBA (for quality resize)."""
+    px = list(img.getdata())
+    pre = [(r * a // 255, g * a // 255, b * a // 255, a) for r, g, b, a in px]
+    out = img.copy()
+    out.putdata(pre)
+    return out
+
+
+def _unpremultiply(img):
+    """Convert premultiplied RGBA back to straight alpha."""
+    px = list(img.getdata())
+    straight = []
+    for r, g, b, a in px:
+        if a > 0:
+            straight.append((min(255, r * 255 // a), min(255, g * 255 // a), min(255, b * 255 // a), a))
+        else:
+            straight.append((0, 0, 0, 0))
+    out = img.copy()
+    out.putdata(straight)
+    return out
+
+
+def resize_png(src_bytes: bytes, max_w: int, max_h: int = None) -> bytes:
+    """High-quality downscale using Lanczos on premultiplied alpha.
+
+    If max_h is given, fit-within max_w × max_h (never upscale).
+    Otherwise resize to exactly max_w wide, keeping aspect ratio.
+    Result is stored as straight alpha so PvZ DrawImage works correctly.
+    """
+    Image = _get_pil()
     img = Image.open(io.BytesIO(src_bytes)).convert("RGBA")
     orig_w, orig_h = img.size
-    target_h = max(1, round(orig_h * target_w / orig_w))
-    img = img.resize((target_w, target_h), Image.LANCZOS)
+    if max_h is not None:
+        scale = min(max_w / orig_w, max_h / orig_h, 1.0)
+        target_w = max(1, round(orig_w * scale))
+        target_h = max(1, round(orig_h * scale))
+    else:
+        target_w = max_w
+        target_h = max(1, round(orig_h * max_w / orig_w))
+    pre = _premultiply(img)
+    pre_resized = pre.resize((target_w, target_h), Image.LANCZOS)
+    result = _unpremultiply(pre_resized)
     buf = io.BytesIO()
-    img.save(buf, format="PNG")
+    result.save(buf, format="PNG")
     return buf.getvalue()
 
 
@@ -94,15 +136,17 @@ def main():
 
     # 2. Plant art variants in old order first, then new ones
     for n in old_variants:
-        # Find the source and target width
+        # Find the source and target dimensions
         for base, variants in PLANT_ART_VARIANTS.items():
-            for vname, vw in variants:
+            for vtuple in variants:
+                vname, vw = vtuple[0], vtuple[1]
+                vh = vtuple[2] if len(vtuple) > 2 else None
                 if vname == n:
                     src_path = os.path.join(ART_DIR, base + ".png")
                     if os.path.exists(src_path):
                         with open(src_path, "rb") as f:
                             src = f.read()
-                        add(vname, resize_png(src, vw))
+                        add(vname, resize_png(src, vw, vh))
                     break
 
     # Any variants not yet added
@@ -115,9 +159,11 @@ def main():
             src = f.read()
         if not src.startswith(PNG_MAGIC):
             sys.exit(f"{base}.png is not a PNG")
-        for vname, vw in variants:
+        for vtuple in variants:
+            vname, vw = vtuple[0], vtuple[1]
+            vh = vtuple[2] if len(vtuple) > 2 else None
             if vname not in seen:
-                add(vname, resize_png(src, vw))
+                add(vname, resize_png(src, vw, vh))
 
     if not entries:
         sys.exit("no images to pack")

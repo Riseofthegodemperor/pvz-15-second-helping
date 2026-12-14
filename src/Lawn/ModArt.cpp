@@ -1,5 +1,6 @@
 #include "ModArt.h"
 #include "ModArtData.h"
+#include "PvZ15Debug.h"
 #include "../LawnApp.h"
 #include "../Resources.h"
 #include "FileSystem.h"
@@ -275,6 +276,7 @@ Image* ModArt_Get(const char* theName)
                     auto it2 = gModArt.find(e2.mVariant);
                     if (it2 != gModArt.end() && it2->second) continue;
                     gModArt[e2.mVariant].reset(ScaleImageToWidth(aFull, e2.mTargetW));
+                    PvZ15Log("[Setup] %s: loaded from pvz15_art/%s.png (auto-scaled %dpx)", e2.mVariant, aAutoBase, e2.mTargetW);
                 }
             }
             delete aFull;
@@ -293,6 +295,7 @@ Image* ModArt_Get(const char* theName)
             if (aImage == nullptr)
                 gModArtProblems.push_back(std::string("the built-in ") + theName + " picture couldn't be decoded");
         }
+        PvZ15Log("[Setup] %s: %s", theName, aImage ? "loaded from embedded" : "FAILED to load");
         if (aImage == nullptr)
             gModArtTries[theName]++;
         gModArt[theName].reset(aImage);
@@ -314,6 +317,8 @@ Image* ModArt_Get(const char* theName)
         aImage = LoadFile(aPath);
         if (aImage == nullptr)
             gModArtProblems.push_back(std::string(theName) + ".png in the art folder couldn't be read, so the built-in one is used");
+        else
+            PvZ15Log("[Setup] %s: loaded from pvz15_art/%s.png (extracted/custom)", theName, theName);
     }
     else if (aBuiltIn)
     {
@@ -325,6 +330,8 @@ Image* ModArt_Get(const char* theName)
         aImage = DecodeBuiltIn(aBuiltIn);
         if (aImage == nullptr)
             gModArtProblems.push_back(std::string("the built-in ") + theName + " picture couldn't be decoded");
+        else
+            PvZ15Log("[Setup] %s: loaded from embedded", theName);
     }
     if (aImage == nullptr)
         gModArtTries[theName]++;

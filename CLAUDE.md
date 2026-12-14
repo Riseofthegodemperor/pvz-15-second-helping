@@ -19,7 +19,7 @@ upstream commit it started from (`2dcc011`), so `git diff main` shows the whole 
 ## Working rules
 
 - **Every build gets a new version number.** Bump `PLANTFOOD_MOD_VERSION` in
-  `src/Lawn/PlantFood.h` (currently `"2.10"`), and name the exe `PvZ-1.5-vX.YY.exe`.
+  `src/Lawn/PlantFood.h` (currently `"2.11"`), and name the exe `PvZ-1.5-vX.YY.exe`.
 - **Every commit that changes the mod must also update this file in the same commit:** what
   changed, where the code lives, and any values that were guessed rather than specified by Bubba.
   Never push code changes without the matching CLAUDE.md update.
@@ -39,8 +39,8 @@ can find `libz-1.dll`; without it the build fails silently with exit code 1 and 
 set PATH=C:\msys64\ucrt64\bin;%PATH%
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_STATIC=ON
 cmake --build build
-strip -o PvZ-1.5-v2.10.exe build\pvz-portable.exe
-copy PvZ-1.5-v2.10.exe "C:\Program Files (x86)\Steam\steamapps\common\Plants Vs Zombies\"
+strip -o PvZ-1.5-v2.11.exe build\pvz-portable.exe
+copy PvZ-1.5-v2.11.exe "C:\Program Files (x86)\Steam\steamapps\common\Plants Vs Zombies\"
 ```
 
 Use a `.bat` file (not a `.ps1`) because PowerShell's execution policy blocks unsigned scripts.
@@ -71,15 +71,21 @@ The exe goes next to `main.pak` and `properties/` from a real copy of the game. 
 For the 4 new plants, `gen_modart.py` auto-generates three sized variants from the full-size
 source PNG using Pillow. The source file is NOT packed directly; only the variants are:
 
-| Variant suffix | Packed name | Target width | Used for |
+| Variant suffix | Packed name | Target size | Used for |
 |---|---|---|---|
-| (none) | `solar_pea`, etc. | **70 px** | Lawn display (actual plant on board) |
-| `_sm` | `solar_pea_sm`, etc. | **42 px** | Seed packet thumbnail in chooser/bank |
-| `_al` | `solar_pea_al`, etc. | **100 px** | Almanac portrait |
+| (none) | `solar_pea`, etc. | **70 px wide** (height ∝ aspect ratio) | Lawn display (actual plant on board) |
+| `_sm` | `solar_pea_sm`, etc. | **fit-within 42×58 px** | Seed packet thumbnail (portrait area: x+4..x+46, y+5..y+63) |
+| `_al` | `solar_pea_al`, etc. | **100 px wide** (height ∝ aspect ratio) | Almanac portrait |
 
-Heights are computed by preserving the source image's aspect ratio. The `PLANT_ART_VARIANTS`
-dict in gen_modart.py lists the 4 source names; images not in that dict are packed at their
-saved size (e.g. `solar_beam.png` at 800x40).
+The `_sm` variant uses a fit-within constraint (never exceeds 42px wide or 58px tall), Lanczos
+filter on premultiplied alpha. If Bubba draws a dedicated `solar_pea_sm.png` (etc.) in `mod-art/`,
+it replaces the auto-scaled one — just put the file there and rerun gen_modart.py.
+The `PLANT_ART_VARIANTS` dict in gen_modart.py lists the 4 source names; images not in that
+dict are packed at their saved size (e.g. `solar_beam.png` at 800x40).
+
+**ModArt extraction vs embedded:** plain images in `pvz15_art/` always win over the embedded
+copy. So an old extracted `solar_beam.png` could block a newer embedded version. If embedded
+art doesn't appear after rebuilding, delete the stale copy from `pvz15_art/`.
 
 ### Key art files
 
@@ -298,63 +304,26 @@ projectile type assignment in `Plant::GetProjectileType` (~line 5100) and lobbin
   - Beating it knocks out every other zombie, wins the level, and unlocks the dragon in Sandbox.
 - The Almanac has entries for Cloak Zombie, Imp Attacker and Imp Carrier.
 
-## Current status (v2.10)
+## Current status (v2.11)
 
 ### What's working
 
 - Solar Pea fires PROJECTILE_CHAIN_BEAM; beam pierces all zombies in the lane; beam only
   splits to adjacent rows when a zombie is actually there.
-- Solar Pea beam draws using Bubba's golden beam art (`solar_beam.png`).
+- Solar Pea beam draws using Bubba's golden beam art (`solar_beam.png`), growing from plant
+  mouth to projectile tip (Hyper Beam style); additive blending.
 - Lunar Shroom fires PROJECTILE_PUFF with MOTION_STRAIGHT (full lane range, not short range).
-- Mirror Pea fires PROJECTILE_GLASS_SHARD forward only.
+- Lunar Shroom projectile draws as a puffshroom spore on land, cyan-tinted seashroom on pool rows.
+- Mirror Pea fires PROJECTILE_GLASS_SHARD forward only (backward shot removed in v2.11).
+- Blackberry Cannon targets a real zombie (added to the lobbed-plant firing branch in v2.11).
 - Blackberry Cannon has `aMinCollisionZ = -30.0f` so the arc collision triggers correctly.
-- All 4 plants have art at 70/42/100px sizes packed in the exe.
+- All 4 new plants appear on almanac page 2 (`Family_IsNewPlant` extended in v2.11).
+- All 4 plants have art at 70px lawn / fit-within 42×58 seed packet / 100px almanac.
+- Seed packet icons are centered in the 42×58 portrait area; `_sm` images fit within it.
 - All 4 plants have almanac text and Crazy Dave dialogue in Families.cpp (~line 329).
 - Lunar Shroom and Solar Pea rivalry lore is in the almanac text.
-
-### Known bugs (fix pending in v2.11)
-
-1. **Almanac -- 4 new plants don't appear**
-   - Root cause: `Family_IsNewPlant` in `Families.cpp:149` only covers
-     `SEED_ICEBERG_LETTUCE <= x <= SEED_MEGA_CHOMPER`. The 4 new plants come after MEGA_CHOMPER
-     in the enum so the function returns false for all of them.
-   - `AlmanacListsSeed` (`AlmanacDialog.cpp:172`) returns `x < NUM_ALMANAC_SEEDS || IsNewPlant(x)`;
-     since IsNewPlant is false and they're above NUM_ALMANAC_SEEDS, they never appear.
-   - Fix: extend the range in `Family_IsNewPlant` to `<= SEED_BLACKBERRY_CANNON`.
-
-2. **Blackberry Cannon -- always shoots to fixed x=700, ignores zombie position**
-   - Root cause: the cabbagepult firing branch (`Plant.cpp:3700`) lists CABBAGEPULT, ICEBERG_LETTUCE,
-     KERNELPULT, MELONPULT, WINTERMELON but not BLACKBERRY_CANNON. It falls through to
-     `Fire(nullptr, mRow, WEAPON_PRIMARY)` with a null zombie pointer.
-   - In `Plant::Fire`, when `theTargetZombie == nullptr` the lobbing code uses
-     `aRangeX = 700.0f - aOriginX` (Plant.cpp:5321) -- a fixed position.
-   - Fix: add `SEED_BLACKBERRY_CANNON` to the `else if` condition at Plant.cpp:3700.
-
-3. **Solar Pea beam starts off-screen left instead of from the plant**
-   - Root cause: v2.10 draws with the beam image's right edge at the projectile position
-     (`Rect aDst(-aBW, ...)`) so the 800px image extends 800px to the left of the leading tip.
-     The plant is near the left edge, so most of the image is off-screen.
-   - Fix: draw from plant-to-current-position: `aBeamWidth = max(1, (int)(mProjectileAge * mVelX));
-     Rect aDst(-aBeamWidth, ..., aBeamWidth, aBH)`. This stretches the image to fill whatever
-     distance the beam has traveled (Hyper Beam style -- beam grows from plant to tip).
-
-4. **Mirror Pea -- backward shot**
-   - Root cause: v2.07 added a backward PROJECTILE_GLASS_SHARD in `Plant::Fire` at lines 5276-5287.
-     Bubba only wants forward shots.
-   - Fix: remove that block entirely.
-
-5. **Lunar Shroom projectile shows pea sprite, not puffshroom**
-   - Root cause: PROJECTILE_PUFF type is set, but `Projectile::Draw` has no special case for it
-     and falls through to the standard pea image draw.
-   - Fix: add a draw branch for PROJECTILE_PUFF from LUNAR_SHROOM that uses the puffshroom image.
-     (Exact image source TBD -- could use IMAGE_PLANT_PUFFSHROOM from game resources or a modart.)
-
-6. **Seed packet card images look bad**
-   - Root cause: the auto-scaled `_sm` (42px) and `_al` (100px) variants in gen_modart.py are
-     scaled from Bubba's full-size source PNG. If the source art has text, fine details or
-     doesn't scale well, the small versions look pixelated or blurry.
-   - Fix: Bubba needs to draw dedicated small-size card art, OR the source PNGs need to be
-     higher-quality drawings that scale cleanly.
+- In-game debug log at `pvz_debug.log` next to the exe (from `src/Lawn/PvZ15Debug.h`).
+  Each fix logs a proof-of-running line; `[Setup]` lines log each art file and load source.
 
 ### Fixes tried that did not work / should not be repeated
 
@@ -417,5 +386,7 @@ These are first guesses that need Bubba's confirmation. Document any change here
   Carrier's height; the dragon's lightning and dive.
 - Whether the Mega Gatling's helmet actually turns black depends on the Gatling Pea reanim's
   track or image names, which haven't been confirmed.
-- Lunar Shroom projectile image: needs a draw branch for the puffshroom sprite (bug 5 above).
-- Seed packet card art for the 4 new plants looks bad at small sizes (bug 6 above).
+- Seed packet icon pixel size for dedicated art: **42×58 px** (the portrait window). Bubba can
+  draw `solar_pea_sm.png`, `lunar_shroom_sm.png`, `mirror_pea_sm.png`, `blackberry_cannon_sm.png`
+  at exactly 42×58 (or smaller, it centers) and put them in `mod-art/`; they replace the
+  auto-scaled versions after a gen_modart.py run + rebuild.

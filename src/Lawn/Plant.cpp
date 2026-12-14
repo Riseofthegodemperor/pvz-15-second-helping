@@ -50,6 +50,7 @@
 #include "MegaGatling.h"
 #include "Primal.h"   // PvZ 1.5
 #include "MegaDoom.h"
+#include "PvZ15Debug.h" // PvZ 1.5: in-game debug logging
 
 extern const float MACADAMIA_SCALE = 0.55f;
 
@@ -3697,7 +3698,8 @@ void Plant::UpdateShooting()
 		{
 			Fire(nullptr, mRow, PlantWeapon::WEAPON_SECONDARY);
 		}
-		else if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_ICEBERG_LETTUCE || mSeedType == SeedType::SEED_KERNELPULT || mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
+		else if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_ICEBERG_LETTUCE || mSeedType == SeedType::SEED_KERNELPULT || mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON ||
+			mSeedType == SeedType::SEED_BLACKBERRY_CANNON)   // PvZ 1.5: lobbed berry uses same zombie-target branch
 		{
 			PlantWeapon aPlantWeapon = PlantWeapon::WEAPON_PRIMARY;
 			if (mState == PlantState::STATE_KERNELPULT_BUTTER)
@@ -5273,18 +5275,18 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aProjectile->mLettuce = true;
 	if (mSeedType == SeedType::SEED_SKYSHOOTER && Sexy::Rand(100) < 12)
 		aProjectile->mKnockback = true;   // rarely: knocks the zombie back
-	if (mSeedType == SeedType::SEED_MIRROR_PEA)   // PvZ 1.5: mirror pea fires glass shards
+	if (mSeedType == SeedType::SEED_MIRROR_PEA)   // PvZ 1.5: mirror pea fires glass shards forward only
 	{
 		aProjectile->mGlass = true;
-		// PvZ 1.5: also fire backward to hit zombies that passed the plant
-		Projectile* aBack = mBoard->AddProjectile(aOriginX - 30, aOriginY, mRenderOrder - 1, theRow, ProjectileType::PROJECTILE_GLASS_SHARD);
-		if (aBack)
-		{
-			aBack->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
-			aBack->mGlass = true;
-			aBack->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
-		}
+		// PvZ 1.5: forward only (backward shot removed per Bubba's request)
+		static bool sMirrorLogged = false;
+		if (!sMirrorLogged) { PvZ15Log("[Fix4] MirrorPea: forward-only shot (backward removed)"); sMirrorLogged = true; }
 	}
+
+	// PvZ 1.5: log Solar Pea beam fire (plant mouth = projectile start)
+	if (mSeedType == SeedType::SEED_SOLAR_PEA && thePlantWeapon == PlantWeapon::WEAPON_PRIMARY)
+		PvZ15Log("[Fix3] SolarPea beam fire: mouth_x=%.1f mouth_y=%.1f proj_start_x=%.1f proj_start_y=%.1f",
+			(float)aOriginX, (float)aOriginY, (float)aProjectile->mPosX, (float)aProjectile->mPosY);
 
 	if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_ICEBERG_LETTUCE || mSeedType == SeedType::SEED_KERNELPULT ||
 		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON ||
@@ -5331,6 +5333,13 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aProjectile->mVelY = 0.0f;
 		aProjectile->mVelZ = aRangeY / 120.0f - 7.0f;
 		aProjectile->mAccZ = 0.115f;
+		// PvZ 1.5: log Blackberry Cannon shot targeting
+		if (mSeedType == SeedType::SEED_BLACKBERRY_CANNON)
+		{
+			float aLandX = aOriginX + aRangeX + 30.0f;
+			float aZombieX = theTargetZombie ? theTargetZombie->mPosX : -1.0f;
+			PvZ15Log("[Fix2] BlackberryCannon: zombie_x=%.1f landing_x=%.1f", aZombieX, aLandX);
+		}
 	}
 	else if (mSeedType == SeedType::SEED_THREEPEATER)
 	{
