@@ -4479,31 +4479,69 @@ void Plant::Draw(Graphics* g)
 				{
 					// PvZ 1.5: Bubba's Hurrikale art instead of the Blover
 				}
-				else if (mSeedType == SeedType::SEED_SOLAR_PEA && ModArt_DrawScaled(g, "solar_pea", (int)aOffsetX, (int)aOffsetY, 0.5f))
+				else if (mSeedType == SeedType::SEED_SOLAR_PEA)
 				{
-					// PvZ 1.5: Bubba's Solar Pea art
+					// PvZ 1.5: Bubba's Solar Pea art, centered and bottom-aligned in the tile
+					const char* aArtName = (mBoard == nullptr) ? "solar_pea_al" : "solar_pea";
+					Image* aArt = ModArt_Get(aArtName);
+					if (aArt)
+					{
+						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
+						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
+						ModArt_Draw(g, aArtName, aLeft, aTop);
+					}
+					else aBodyReanim->Draw(g);
 				}
-				else if (mSeedType == SeedType::SEED_MIRROR_PEA && ModArt_DrawScaled(g, "mirror_pea", (int)aOffsetX, (int)aOffsetY, 0.5f))
+				else if (mSeedType == SeedType::SEED_MIRROR_PEA)
 				{
-					// PvZ 1.5: Bubba's Mirror Pea art
+					// PvZ 1.5: Bubba's Mirror Pea art, centered and bottom-aligned in the tile
+					const char* aArtName = (mBoard == nullptr) ? "mirror_pea_al" : "mirror_pea";
+					Image* aArt = ModArt_Get(aArtName);
+					if (aArt)
+					{
+						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
+						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
+						ModArt_Draw(g, aArtName, aLeft, aTop);
+					}
+					else aBodyReanim->Draw(g);
 				}
-				else if (mSeedType == SeedType::SEED_BLACKBERRY_CANNON && ModArt_DrawScaled(g, "blackberry_cannon", (int)aOffsetX, (int)aOffsetY, 0.5f))
+				else if (mSeedType == SeedType::SEED_BLACKBERRY_CANNON)
 				{
-					// PvZ 1.5: Bubba's Blackberry Cannon art
+					// PvZ 1.5: Bubba's Blackberry Cannon art, centered and bottom-aligned in the tile
+					const char* aArtName = (mBoard == nullptr) ? "blackberry_cannon_al" : "blackberry_cannon";
+					Image* aArt = ModArt_Get(aArtName);
+					if (aArt)
+					{
+						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
+						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
+						ModArt_Draw(g, aArtName, aLeft, aTop);
+					}
+					else aBodyReanim->Draw(g);
 				}
 				else if (mSeedType == SeedType::SEED_LUNAR_SHROOM)
 				{
-					// PvZ 1.5: Bubba's Lunar Shroom art (darkened if asleep)
-					Image* aArt = ModArt_Get("lunar_shroom");
+					// PvZ 1.5: Bubba's Lunar Shroom art (tinted blue if asleep)
+					const char* aArtName = (mBoard == nullptr) ? "lunar_shroom_al" : "lunar_shroom";
+					Image* aArt = ModArt_Get(aArtName);
 					if (aArt)
 					{
+						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
+						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
 						if (mIsAsleep)
 						{
+							// draw with blue multiplicative tint for the sleep state
+							bool aWasColorize = g->GetColorizeImages();
 							g->SetColorizeImages(true);
-							g->SetColor(Color(100, 100, 150, 200));
+							g->SetColor(Color(90, 90, 160, 255));
+							Rect aSrc(0, 0, aArt->GetWidth(), aArt->GetHeight());
+							Rect aDst((int)aLeft, (int)aTop, aArt->GetWidth(), aArt->GetHeight());
+							g->DrawImage(aArt, aDst, aSrc);
+							g->SetColorizeImages(aWasColorize);
 						}
-						ModArt_DrawScaled(g, "lunar_shroom", (int)aOffsetX, (int)aOffsetY, 0.5f);
-						g->SetColorizeImages(false);
+						else
+						{
+							ModArt_Draw(g, aArtName, aLeft, aTop);
+						}
 					}
 					else
 					{
