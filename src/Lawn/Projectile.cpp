@@ -634,7 +634,8 @@ void Projectile::UpdateLobMotion()
 		{
 			aMinCollisionZ = -35.0f;
 		}
-		else if (mProjectileType == ProjectileType::PROJECTILE_CABBAGE || mProjectileType == ProjectileType::PROJECTILE_KERNEL)
+		else if (mProjectileType == ProjectileType::PROJECTILE_CABBAGE || mProjectileType == ProjectileType::PROJECTILE_KERNEL ||
+			mProjectileType == ProjectileType::PROJECTILE_BLACKBERRY)    // PvZ 1.5
 		{
 			aMinCollisionZ = -30.0f;
 		}
@@ -1037,7 +1038,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
-	// PvZ 1.5: chain beam jumps to adjacent rows, damage multiplies per jump
+	// PvZ 1.5: chain beam splits to adjacent rows only when a zombie is there to hit
 	if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM && mChainLevel < 10)
 	{
 		int aGridX = mBoard->PixelToGridXKeepOnBoard((int)mPosX, (int)mPosY);
@@ -1046,6 +1047,17 @@ void Projectile::DoImpact(Zombie* theZombie)
 			int aChainRow = mRow + aDelta;
 			if (aChainRow >= 0 && aChainRow < MAX_GRID_SIZE_Y)
 			{
+				bool aHasTarget = false;
+				for (Zombie* aZ : mBoard->mZombies)
+				{
+					if (!aZ->mDead && aZ->mRow == aChainRow && aZ->mPosX > mPosX - 120.0f)
+					{
+						aHasTarget = true;
+						break;
+					}
+				}
+				if (!aHasTarget) continue;
+
 				int aChainY = mBoard->GridToPixelY(aGridX, aChainRow) + 20;
 				int aChainRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, aChainRow, 0);
 				Projectile* aChain = mBoard->AddProjectile((int)mPosX - 20, aChainY, aChainRenderOrder, aChainRow, ProjectileType::PROJECTILE_CHAIN_BEAM);

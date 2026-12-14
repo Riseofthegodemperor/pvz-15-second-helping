@@ -5100,8 +5100,8 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	case SeedType::SEED_SOLAR_PEA:        // PvZ 1.5
 		aProjectileType = ProjectileType::PROJECTILE_CHAIN_BEAM;
 		break;
-	case SeedType::SEED_LUNAR_SHROOM:     // PvZ 1.5
-		aProjectileType = ProjectileType::PROJECTILE_SPORE_STREAM;
+	case SeedType::SEED_LUNAR_SHROOM:     // PvZ 1.5: puff-shroom shaped shots
+		aProjectileType = ProjectileType::PROJECTILE_PUFF;
 		break;
 	case SeedType::SEED_MIRROR_PEA:       // PvZ 1.5
 		aProjectileType = ProjectileType::PROJECTILE_GLASS_SHARD;
@@ -5274,7 +5274,17 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	if (mSeedType == SeedType::SEED_SKYSHOOTER && Sexy::Rand(100) < 12)
 		aProjectile->mKnockback = true;   // rarely: knocks the zombie back
 	if (mSeedType == SeedType::SEED_MIRROR_PEA)   // PvZ 1.5: mirror pea fires glass shards
+	{
 		aProjectile->mGlass = true;
+		// PvZ 1.5: also fire backward to hit zombies that passed the plant
+		Projectile* aBack = mBoard->AddProjectile(aOriginX - 30, aOriginY, mRenderOrder - 1, theRow, ProjectileType::PROJECTILE_GLASS_SHARD);
+		if (aBack)
+		{
+			aBack->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+			aBack->mGlass = true;
+			aBack->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+		}
+	}
 
 	if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_ICEBERG_LETTUCE || mSeedType == SeedType::SEED_KERNELPULT ||
 		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON ||
@@ -5337,8 +5347,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 			aProjectile->mShadowY -= 80.0f;
 		}
 	}
-	else if (mSeedType == SeedType::SEED_PUFFSHROOM || mSeedType == SeedType::SEED_SEASHROOM ||
-		mSeedType == SeedType::SEED_LUNAR_SHROOM)   // PvZ 1.5: spore stream uses puff motion
+	else if (mSeedType == SeedType::SEED_PUFFSHROOM || mSeedType == SeedType::SEED_SEASHROOM)
 	{
 		aProjectile->mMotionType = ProjectileMotion::MOTION_PUFF;
 	}
