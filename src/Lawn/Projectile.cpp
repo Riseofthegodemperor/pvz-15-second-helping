@@ -1277,6 +1277,18 @@ void Projectile::Draw(Graphics* g)
 				aIceG.SetColor(Color(20, 80, 200));
 				aIceG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
 			}
+			else if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)  // PvZ 1.5: solar beam look
+			{
+				int aBeamH = 9;
+				Rect aBeamDst(0, (aCelHeight - aBeamH) / 2, 72, aBeamH);
+				Graphics aBeamG(*g);
+				aBeamG.SetColorizeImages(true);
+				aBeamG.SetColor(Color(255, 220, 50));
+				aBeamG.DrawImage(aImage, aBeamDst, aSrcRect);
+				aBeamG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+				aBeamG.SetColor(Color(255, 160, 0, 180));
+				aBeamG.DrawImage(aImage, aBeamDst, aSrcRect);
+			}
 			else
 				g->DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
 		}
