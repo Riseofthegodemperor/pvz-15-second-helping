@@ -1445,6 +1445,10 @@ const char* PlantFood_AlmanacText(SeedType theSeedType)
     case SeedType::SEED_PRIMAL_POTATOMINE: return "arms at once, plants 2 more armed mines, bigger blast";
     case SeedType::SEED_PERFUME_SHROOM: return "goes off as soon as it is planted";
     case SeedType::SEED_MEGA_CHOMPER: return "swallows the 3 closest zombies";
+    case SeedType::SEED_SOLAR_PEA:          return "6000 damage to all zombies; five plants get fire patches";  // PvZ 1.5
+    case SeedType::SEED_LUNAR_SHROOM:       return "mini moon crashes for 3350 damage, leaves a crater";        // PvZ 1.5
+    case SeedType::SEED_MIRROR_PEA:         return "fills every lane with glass shards";                        // PvZ 1.5
+    case SeedType::SEED_BLACKBERRY_CANNON:  return "fires a huge volley of berries at all zombies";             // PvZ 1.5
     default:                            return nullptr;
     }
 }
@@ -1727,6 +1731,61 @@ bool PlantFood_Apply(Plant* thePlant, bool theFromBoost)
         thePlant->mPlantFoodCountdown = 3000;
         break;
 
+    // PvZ 1.5: new plants
+    case SeedType::SEED_SOLAR_PEA:          // 6000 damage to all zombies; 5 random plants get fire patches
+    {
+        unsigned int aRangeFlags = thePlant->GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+        for (Zombie* aZombie : aBoard->mZombies)
+        {
+            if (!aZombie->mDead && IsEnemyOnScreen(aZombie) && aZombie->EffectedByDamage(aRangeFlags))
+                aZombie->TakeDamage(6000, 0U);
+        }
+        // give 5 random plants a fire patch (mPlantFoodCountdown keeps the fire going)
+        std::vector<Plant*> aCandidates;
+        for (Plant* aP : aBoard->mPlants)
+            if (!aP->mDead && aP != thePlant)
+                aCandidates.push_back(aP);
+        for (int i = 0; i < 5 && !aCandidates.empty(); i++)
+        {
+            int aIdx = Rand((int)aCandidates.size());
+            Plant* aTarget = aCandidates[aIdx];
+            aCandidates.erase(aCandidates.begin() + aIdx);
+            GridItem* aCrater = aBoard->AddACrater(aTarget->mPlantCol, aTarget->mRow);
+            aCrater->mGridItemCounter = 600;   // fire patch lasts 12 seconds
+            aCrater->mSeedType = SeedType::SEED_SOLAR_PEA;
+        }
+        break;
+    }
+
+    case SeedType::SEED_LUNAR_SHROOM:       // mini moon crashes for 3350 damage, leaves a plus-shaped crater
+    {
+        unsigned int aRangeFlags = thePlant->GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+        int aLunarX = thePlant->mX + thePlant->mWidth / 2;
+        int aLunarY = thePlant->mY + thePlant->mHeight / 2;
+        aBoard->KillAllZombiesInRadius(thePlant->mRow, aLunarX, aLunarY, 300, 3, true, aRangeFlags);
+        // plus-shaped craters: center + 4 arms
+        int aCol = thePlant->mPlantCol;
+        int aRow = thePlant->mRow;
+        int aCols[] = { aCol, aCol-1, aCol+1, aCol, aCol };
+        int aRows[] = { aRow, aRow, aRow, aRow-1, aRow+1 };
+        for (int i = 0; i < 5; i++)
+        {
+            if (aCols[i] >= 0 && aCols[i] < MAX_GRID_SIZE_X && aRows[i] >= 0 && aRows[i] < MAX_GRID_SIZE_Y)
+                aBoard->AddACrater(aCols[i], aRows[i])->mGridItemCounter = 18000;
+        }
+        break;
+    }
+
+    case SeedType::SEED_MIRROR_PEA:         // fills every lane with glass shards
+        for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
+            if (IsValidRow(aBoard, aRow))
+                thePlant->Fire(nullptr, aRow, PlantWeapon::WEAPON_PRIMARY);
+        break;
+
+    case SeedType::SEED_BLACKBERRY_CANNON:  // huge volley of berries at all zombies
+        thePlant->mPlantFoodCountdown = 300;
+        break;
+
     default:
         break;
     }
@@ -1899,6 +1958,12 @@ void PlantFood_UpdatePlant(Plant* thePlant)
         PullOntoSpikes(thePlant);
         if (aTick % 25 == 0)
             SpikeRow(thePlant, thePlant->mRow, 40);
+        break;
+
+    // PvZ 1.5: new plants
+    case SeedType::SEED_BLACKBERRY_CANNON:  // huge volley: fire at all zombies every 15 ticks for 300 ticks
+        if (aTick % 15 == 0)
+            FireAtAllZombies(thePlant, PlantWeapon::WEAPON_PRIMARY);
         break;
 
     default:

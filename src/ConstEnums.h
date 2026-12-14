@@ -816,7 +816,12 @@ enum ProjectileType : int32_t
 	PROJECTILE_COBBIG = 11,
 	PROJECTILE_BUTTER = 12,
 	PROJECTILE_ZOMBIE_PEA = 13,
-	NUM_PROJECTILES = 14
+	PROJECTILE_GLASS_SHARD = 14,    // PvZ 1.5: Mirror Pea - applies bleed on hit
+	PROJECTILE_BLACKBERRY = 15,     // PvZ 1.5: Blackberry Cannon - lobbed, 3x3 splash
+	PROJECTILE_SUN_BOMB = 16,       // PvZ 1.5: Solar Pea secondary - 3x3 splash, 800 dmg
+	PROJECTILE_CHAIN_BEAM = 17,     // PvZ 1.5: Solar Pea primary / Lumos - jumps rows
+	PROJECTILE_SPORE_STREAM = 18,   // PvZ 1.5: Lunar Shroom primary
+	NUM_PROJECTILES = 19
 };
 enum ReanimationType : uint32_t {
 	REANIM_NONE = static_cast<uint32_t>(-1),
@@ -1114,6 +1119,10 @@ enum SeedType : int32_t
 	SEED_PRIMAL_POTATOMINE,             // Jurassic Marsh 3: arms fast, bigger blast, leaves a new Potato Mine
 	SEED_PERFUME_SHROOM,                // Jurassic Marsh 4: hypnotizes every zombie and dinosaur in its lane
 	SEED_MEGA_CHOMPER,                  // shop, after Jurassic Marsh 5: chews 4x as fast, bites Gargantuars hard
+	SEED_SOLAR_PEA,                     // PvZ 1.5: chain beam, sun-bomb, can plant anywhere
+	SEED_LUNAR_SHROOM,                  // PvZ 1.5: spore stream, lobbed puff, mushroom
+	SEED_MIRROR_PEA,                    // PvZ 1.5: glass shards that bleed and trigger Lumos
+	SEED_BLACKBERRY_CANNON,             // PvZ 1.5: lobbed berries in 3x3
 	SEED_EXPLODE_O_NUT,
 	SEED_GIANT_WALLNUT,
 	SEED_SPROUT,
@@ -1140,7 +1149,7 @@ enum SeedType : int32_t
 	SEED_ZOMBIE_DANCER,
 	SEED_ZOMBIE_GARGANTUAR,
 	SEED_ZOMBIE_IMP,
-	NUM_SEEDS_IN_CHOOSER = 76,
+	NUM_SEEDS_IN_CHOOSER = 80,          // PvZ 1.5: +4 (Solar Pea, Lunar Shroom, Mirror Pea, Blackberry Cannon)
 	SEED_NONE = -1
 };
 enum ShieldType : int32_t

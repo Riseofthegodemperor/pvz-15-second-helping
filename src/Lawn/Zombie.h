@@ -192,6 +192,8 @@ public:
     float                           mSkyFallScale;
     bool                            mSkyParachute;                              // a carrier imp floating down out of the sky
     bool                            mJurassicBully;                             // PvZ 1.5 Bully Zombie (Dino Marsh): 1100 health, can't be knocked back
+    int32_t                         mBleedTimer;                                // PvZ 1.5: ticks of glass-shard bleed remaining
+    int32_t                         mBleedTickTimer;                            // PvZ 1.5: ticks until next bleed pulse
 
 public:
 	Zombie();

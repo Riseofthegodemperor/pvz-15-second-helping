@@ -2315,6 +2315,11 @@ bool LawnApp::HasSeedType(SeedType theSeedType)
 		return mPlayerInfo->mPurchases[StoreItem::STORE_ITEM_PLANT_COBCANNON] > 0;
 	case SeedType::SEED_IMITATER:
 		return mPlayerInfo->mPurchases[StoreItem::STORE_ITEM_PLANT_IMITATER] > 0;
+	case SeedType::SEED_SOLAR_PEA:          // PvZ 1.5: always available
+	case SeedType::SEED_LUNAR_SHROOM:       // PvZ 1.5: always available
+	case SeedType::SEED_MIRROR_PEA:         // PvZ 1.5: always available
+	case SeedType::SEED_BLACKBERRY_CANNON:  // PvZ 1.5: always available
+		return true;
 	default:
 		if (theSeedType >= SeedType::SEED_PRIMAL_SUNFLOWER && theSeedType <= SeedType::SEED_PERFUME_SHROOM)
 			return Cheats_PrimalUnlocked(this, theSeedType);   // PvZ 1.5: won in Jurassic Marsh

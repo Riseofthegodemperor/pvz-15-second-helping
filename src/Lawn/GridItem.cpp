@@ -328,6 +328,23 @@ void GridItem::DrawCrater(Graphics* g)
 		return;
 	}
 
+	if (mSeedType == SeedType::SEED_SOLAR_PEA)
+	{
+		// PvZ 1.5: Solar Pea fire patch -- bright orange/yellow shimmer
+		int anAlpha = mGridItemCounter < 25 ? PvzpAnimateCurve(25, 0, mGridItemCounter, 255, 0, PvzpCurves::CURVE_LINEAR) : 255;
+		Graphics aFireG(*g);
+		aFireG.SetColorizeImages(true);
+		aFireG.SetColor(Color(255, 140, 0, anAlpha));
+		PvzpDrawImageCelF(&aFireG, aImage, aXPos, aYPos, aCelCol, 0);
+		float aTime = (mBoard->mMainCounter + mGridX * 53 + mGridY * 29) * 0.08f;
+		int aGlow = 120 + static_cast<int>(80.0f * sinf(aTime));
+		aFireG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+		aFireG.SetColor(Color(255, 220, 0, aGlow * anAlpha / 255));
+		PvzpDrawImageCelF(&aFireG, aImage, aXPos, aYPos + sinf(aTime * 2.0f), aCelCol, 0);
+		g->SetColorizeImages(false);
+		return;
+	}
+
 	PvzpDrawImageCelF(g, aImage, aXPos, aYPos, aCelCol, 0);
 	g->SetColorizeImages(false);
 }

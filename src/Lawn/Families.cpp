@@ -87,7 +87,10 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_CATTAIL:
         return FAMILY_SPEAR;
     case SeedType::SEED_JALAPENO:
+    case SeedType::SEED_SOLAR_PEA:          // PvZ 1.5: Solar Pea is in the Fire family
         return FAMILY_PEPPER;
+    case SeedType::SEED_LUNAR_SHROOM:       // PvZ 1.5: Lunar Shroom is a mushroom
+        return FAMILY_AIL;
     case SeedType::SEED_CABBAGEPULT:
     case SeedType::SEED_KERNELPULT:
     case SeedType::SEED_MELONPULT:
@@ -178,6 +181,14 @@ const char* Family_NewPlantName(SeedType theSeedType)
         return "Perfume-shroom";
     if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
         return "Mega Chomper";
+    if (theSeedType == SeedType::SEED_SOLAR_PEA)         // PvZ 1.5
+        return "Solar Pea";
+    if (theSeedType == SeedType::SEED_LUNAR_SHROOM)      // PvZ 1.5
+        return "Lunar Shroom";
+    if (theSeedType == SeedType::SEED_MIRROR_PEA)        // PvZ 1.5
+        return "Mirror Pea";
+    if (theSeedType == SeedType::SEED_BLACKBERRY_CANNON) // PvZ 1.5
+        return "Blackberry Cannon";
     if (Family_IsMint(theSeedType))
         return Family_Name(Family_OfMint(theSeedType));
     return nullptr;
@@ -314,6 +325,34 @@ std::string Family_AlmanacDescription(SeedType theSeedType)
                "{KEYWORD}Special:{STAT} bites zombies he can't swallow (like Gargantuars) for 10 times the damage\n"
                "{KEYWORD}Sold:{STAT} in the shop once all of Jurassic Marsh is beaten\n{SHORTLINE}\n"
                "{FLAVOR}\"Dinner was a long time ago,\" says Mega Chomper. It was four seconds ago.";
+    // PvZ 1.5: new plants
+    if (theSeedType == SeedType::SEED_SOLAR_PEA)
+        return "Solar Peas fire a chain beam that jumps between zombies, and lob sun-bombs that blast everything nearby.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} heavy (chain) + 800 (sun-bomb, 3x3)\n"
+               "{KEYWORD}Range:{STAT} a chain beam that jumps to lanes above and below\n"
+               "{KEYWORD}Health:{STAT} above average\n"
+               "{KEYWORD}Special:{STAT} can be planted on water, roof, and open sky\n"
+               "{KEYWORD}Special:{STAT} beam passes through Screen Door Zombie shields, Balloon Zombies, and Jester Zombies\n"
+               "{KEYWORD}Plant Food:{STAT} 6000 damage to all zombies; five random plants get fire patches\n{SHORTLINE}\n"
+               "{FLAVOR}Solar Pea and Lunar Shroom are rivals. They refuse to admit they both live at opposite ends of the same garden.";
+    if (theSeedType == SeedType::SEED_LUNAR_SHROOM)
+        return "Lunar Shrooms spray spores and lob mushrooms. They sleep during the day, like all good mushrooms should.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} light (spores), medium (lobbed puff)\n"
+               "{KEYWORD}Sleeps during the day\n"
+               "{KEYWORD}Plant Food:{STAT} a mini moon crashes into every zombie for 3350 damage and leaves a crater\n{SHORTLINE}\n"
+               "{FLAVOR}\"I find the sun offensive,\" says Lunar Shroom. Solar Pea has never agreed with anything Lunar Shroom has ever said.";
+    if (theSeedType == SeedType::SEED_MIRROR_PEA)
+        return "Mirror Peas shoot glass shards that cut deep and keep bleeding. A glass shard turned into a chain beam by a Plantern becomes a Lumos beam.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} 8 per hit, then 5 every 2 seconds for 6 seconds (bleed)\n"
+               "{KEYWORD}Special:{STAT} glass shards trigger Lumos when they pass through a Plantern\n"
+               "{KEYWORD}Plant Food:{STAT} a wall of glass shards fills every lane\n{SHORTLINE}\n"
+               "{FLAVOR}\"I shine, therefore I am,\" says Mirror Pea. The zombies find this statement unhelpful.";
+    if (theSeedType == SeedType::SEED_BLACKBERRY_CANNON)
+        return "Blackberry Cannons lob clusters of berries that splat in a 3x3 area.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} light (3x3 splash per shot)\n"
+               "{KEYWORD}Range:{STAT} lobbed, reaches over shields\n"
+               "{KEYWORD}Plant Food:{STAT} a huge volley of berries covers the whole lawn\n{SHORTLINE}\n"
+               "{FLAVOR}\"I am loaded,\" says Blackberry Cannon. It is not a metaphor.";
     if (theSeedType == SeedType::SEED_MEGA_THREEPEATER)
     {
         return "Mega Threepeaters shoot a different pea from each head.\n{SHORTLINE}\n"
@@ -497,7 +536,7 @@ static const std::vector<SeedType>& ChooserOrder(bool theCompact)
             aOrder.push_back(static_cast<SeedType>(i));
         if (!theCompact)
         {
-            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_CHOMPER; i++)
+            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_BLACKBERRY_CANNON; i++)  // PvZ 1.5: +4
                 aOrder.push_back(static_cast<SeedType>(i));
         }
     }

@@ -52,7 +52,12 @@ constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_KERNEL, .mImageRow = 0, .mDamage = 20 },
 	{ .mProjectileType = ProjectileType::PROJECTILE_COBBIG, .mImageRow = 0, .mDamage = 300 },
 	{ .mProjectileType = ProjectileType::PROJECTILE_BUTTER, .mImageRow = 0, .mDamage = 40 },
-	{ .mProjectileType = ProjectileType::PROJECTILE_ZOMBIE_PEA, .mImageRow = 0, .mDamage = 20 }
+	{ .mProjectileType = ProjectileType::PROJECTILE_ZOMBIE_PEA, .mImageRow = 0, .mDamage = 20 },
+	{ .mProjectileType = ProjectileType::PROJECTILE_GLASS_SHARD, .mImageRow = 0, .mDamage = 8 },   // PvZ 1.5
+	{ .mProjectileType = ProjectileType::PROJECTILE_BLACKBERRY, .mImageRow = 0, .mDamage = 20 },   // PvZ 1.5
+	{ .mProjectileType = ProjectileType::PROJECTILE_SUN_BOMB, .mImageRow = 0, .mDamage = 800 },    // PvZ 1.5
+	{ .mProjectileType = ProjectileType::PROJECTILE_CHAIN_BEAM, .mImageRow = 0, .mDamage = 500 },  // PvZ 1.5
+	{ .mProjectileType = ProjectileType::PROJECTILE_SPORE_STREAM, .mImageRow = 0, .mDamage = 15 }  // PvZ 1.5
 };
 
 Projectile::Projectile()
@@ -94,6 +99,9 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mAttachmentID = AttachmentID::ATTACHMENTID_NULL;
 	mCobTargetRow = 0;
 	mTargetZombieID = ZombieID::ZOMBIEID_NULL;
+	mGlass = (theProjectileType == ProjectileType::PROJECTILE_GLASS_SHARD); // PvZ 1.5
+	mLumos = false;   // PvZ 1.5
+	mChainLevel = 0;  // PvZ 1.5
 	mOnHighGround = mBoard->mGridSquareType[aGridX][theRow] == GridSquareType::GRIDSQUARE_HIGH_GROUND;
 	if (mBoard->StageHasRoof() && theX < 480)
 	{
@@ -460,7 +468,9 @@ bool Projectile::IsSplashDamage(Zombie* theZombie)
 	return
 		mProjectileType == ProjectileType::PROJECTILE_MELON ||
 		mProjectileType == ProjectileType::PROJECTILE_WINTERMELON ||
-		mProjectileType == ProjectileType::PROJECTILE_FIREBALL;
+		mProjectileType == ProjectileType::PROJECTILE_FIREBALL ||
+		mProjectileType == ProjectileType::PROJECTILE_SUN_BOMB ||    // PvZ 1.5
+		mProjectileType == ProjectileType::PROJECTILE_BLACKBERRY;    // PvZ 1.5
 }
 
 unsigned int Projectile::GetDamageFlags(Zombie* theZombie)
@@ -483,6 +493,12 @@ unsigned int Projectile::GetDamageFlags(Zombie* theZombie)
 	if (mProjectileType == ProjectileType::PROJECTILE_SNOWPEA || mProjectileType == ProjectileType::PROJECTILE_WINTERMELON || mLettuce)
 	{
 		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_FREEZE), true);
+	}
+
+	// PvZ 1.5: chain beam bypasses Screen Door Zombie shields
+	if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)
+	{
+		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_BYPASSES_SHIELD), true);
 	}
 
 	return aDamageFlags;
@@ -919,6 +935,13 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
+	// PvZ 1.5: glass shard applies bleed (doesn't stack, refreshes duration)
+	if (mGlass && theZombie && !theZombie->IsDeadOrDying())
+	{
+		theZombie->mBleedTimer = 300;    // 6 seconds at 50 ticks/sec
+		theZombie->mBleedTickTimer = 100;
+	}
+
 	float aLastPosX = mPosX - mVelX;
 	float aLastPosY = mPosY + mPosZ - mVelY - mVelZ;
 	ParticleEffect aEffect = ParticleEffect::PARTICLE_NONE;
@@ -1014,6 +1037,29 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
+	// PvZ 1.5: chain beam jumps to adjacent rows, damage multiplies per jump
+	if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM && mChainLevel < 10)
+	{
+		int aGridX = mBoard->PixelToGridXKeepOnBoard((int)mPosX, (int)mPosY);
+		for (int aDelta = -1; aDelta <= 1; aDelta += 2)
+		{
+			int aChainRow = mRow + aDelta;
+			if (aChainRow >= 0 && aChainRow < MAX_GRID_SIZE_Y)
+			{
+				int aChainY = mBoard->GridToPixelY(aGridX, aChainRow) + 20;
+				int aChainRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, aChainRow, 0);
+				Projectile* aChain = mBoard->AddProjectile((int)mPosX - 20, aChainY, aChainRenderOrder, aChainRow, ProjectileType::PROJECTILE_CHAIN_BEAM);
+				if (aChain)
+				{
+					aChain->mChainLevel = mChainLevel + 1;
+					aChain->mDamageMult = mChainLevel + 2;
+					aChain->mLumos = mLumos;
+					aChain->mDamageRangeFlags = mDamageRangeFlags;
+				}
+			}
+		}
+	}
+
 	Die();
 }
 
@@ -1033,7 +1079,9 @@ void Projectile::Update()
 		mProjectileType == ProjectileType::PROJECTILE_BUTTER ||
 		mProjectileType == ProjectileType::PROJECTILE_COBBIG ||
 		mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA ||
-		mProjectileType == ProjectileType::PROJECTILE_SPIKE)
+		mProjectileType == ProjectileType::PROJECTILE_SPIKE ||
+		mProjectileType == ProjectileType::PROJECTILE_GLASS_SHARD ||    // PvZ 1.5
+		mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)       // PvZ 1.5
 	{
 		aTime = 0;
 	}
@@ -1060,6 +1108,35 @@ void Projectile::Update()
 			AttachmentCrossFade(mAttachmentID, "FadeOut");   // the spore's puff trail fades out...
 			AttachmentDetach(mAttachmentID);
 			ConvertToFireball(aGridX);                       // ...and it flies on as a fireball
+		}
+	}
+
+	// PvZ 1.5: Lumos - glass shard or chain beam passing through a Plantern gets converted
+	if (!mDead && !mLumos && mMotionType == ProjectileMotion::MOTION_STRAIGHT &&
+		(mGlass || mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM))
+	{
+		int aGridX = mBoard->PixelToGridX(mX + 20, mY);
+		if (aGridX >= 0)
+		{
+			for (Plant* aPlant : mBoard->mPlants)
+			{
+				if (!aPlant->mDead && aPlant->mSeedType == SeedType::SEED_PLANTERN &&
+					aPlant->mPlantCol == aGridX && aPlant->mRow == mRow)
+				{
+					if (mGlass)
+					{
+						mGlass = false;
+						mLumos = true;
+						mProjectileType = ProjectileType::PROJECTILE_CHAIN_BEAM;
+					}
+					else
+					{
+						mLumos = true;
+						mDamageMult = std::max(mDamageMult, 1) * 2;
+					}
+					break;
+				}
+			}
 		}
 	}
 
@@ -1135,6 +1212,26 @@ void Projectile::Draw(Graphics* g)
 	case ProjectileType::PROJECTILE_WINTERMELON:
 		aImage = IMAGE_REANIM_WINTERMELON_PROJECTILE;
 		aScale = 1.0f;
+		break;
+	case ProjectileType::PROJECTILE_GLASS_SHARD:    // PvZ 1.5: placeholder - small pea tinted cyan
+		aImage = IMAGE_PROJECTILEPEA;
+		aScale = 0.7f;
+		break;
+	case ProjectileType::PROJECTILE_CHAIN_BEAM:     // PvZ 1.5: placeholder - pea tinted yellow
+		aImage = IMAGE_PROJECTILEPEA;
+		aScale = 1.0f;
+		break;
+	case ProjectileType::PROJECTILE_SUN_BOMB:       // PvZ 1.5: placeholder - melon tinted orange
+		aImage = IMAGE_REANIM_MELONPULT_MELON;
+		aScale = 1.1f;
+		break;
+	case ProjectileType::PROJECTILE_BLACKBERRY:     // PvZ 1.5: placeholder - small cabbage
+		aImage = IMAGE_REANIM_CABBAGEPULT_CABBAGE;
+		aScale = 0.5f;
+		break;
+	case ProjectileType::PROJECTILE_SPORE_STREAM:   // PvZ 1.5: placeholder - puff
+		aImage = IMAGE_PUFFSHROOM_PUFF1;
+		aScale = PvzpAnimateCurveFloat(0, 30, mProjectileAge, 0.3f, 1.0f, PvzpCurves::CURVE_LINEAR);
 		break;
 	default:
 		PVZP_ASSERT(false);
