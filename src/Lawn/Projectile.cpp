@@ -20,6 +20,7 @@
  */
 
 #include "Board.h"
+#include "ModArt.h"
 #include "Plant.h"
 #include "Zombie.h"
 #include "Cutscene.h"
@@ -276,6 +277,12 @@ Zombie* Projectile::FindCollisionTarget()
 			}
 
 			if (mProjectileType == ProjectileType::PROJECTILE_STAR && mProjectileAge < 25 && mVelX >= 0.0f && aZombie->mZombieType == ZombieType::ZOMBIE_DIGGER)
+			{
+				continue;
+			}
+
+			// PvZ 1.5: chain beam pierces -- skip zombies that were already hit recently
+			if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM && aZombie->mJustGotShotCounter > 0)
 			{
 				continue;
 			}
@@ -1072,7 +1079,9 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
-	Die();
+	// PvZ 1.5: chain beam pierces through every zombie in the lane; dies at the right edge
+	if (mProjectileType != ProjectileType::PROJECTILE_CHAIN_BEAM)
+		Die();
 }
 
 void Projectile::Update()
@@ -1277,17 +1286,18 @@ void Projectile::Draw(Graphics* g)
 				aIceG.SetColor(Color(20, 80, 200));
 				aIceG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
 			}
-			else if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)  // PvZ 1.5: solar beam look
+			else if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)  // PvZ 1.5: Bubba's solar beam art
 			{
-				int aBeamH = 9;
-				Rect aBeamDst(0, (aCelHeight - aBeamH) / 2, 72, aBeamH);
-				Graphics aBeamG(*g);
-				aBeamG.SetColorizeImages(true);
-				aBeamG.SetColor(Color(255, 220, 50));
-				aBeamG.DrawImage(aImage, aBeamDst, aSrcRect);
-				aBeamG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
-				aBeamG.SetColor(Color(255, 160, 0, 180));
-				aBeamG.DrawImage(aImage, aBeamDst, aSrcRect);
+				Image* aBeamImg = ModArt_Get("solar_beam");
+				if (aBeamImg)
+				{
+					int aBW = aBeamImg->mWidth;
+					int aBH = aBeamImg->mHeight;
+					// Right edge at projectile position; beam trails behind it as it travels
+					Rect aSrc(0, 0, aBW, aBH);
+					Rect aDst(-aBW, (aCelHeight - aBH) / 2, aBW, aBH);
+					g->DrawImage(aBeamImg, aDst, aSrc);
+				}
 			}
 			else
 				g->DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
