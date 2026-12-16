@@ -1,5 +1,6 @@
 #include "Board.h"
 #include "ModArt.h"
+#include "SandboxTiles.h"   // PvZ 1.5: the Sandbox TILES tab
 #include <vector>
 #include "Plant.h"
 #include "Zombie.h"
@@ -2315,7 +2316,8 @@ static SeedType SandboxPlantAt(int theEntry)
         return SeedType::SEED_GIANT_WALLNUT;
     return static_cast<SeedType>(theEntry < static_cast<int>(SeedType::SEED_IMITATER) ? theEntry : theEntry + 1);
 }
-static const int SANDBOX_NUM_EXTRAS = 4;                                                // rake and the three vases
+static const int SANDBOX_NUM_ITEMS = 4;                                                 // rake and the three vases (ITEMS tab)
+static const int SANDBOX_NUM_EXTRAS = SANDBOX_NUM_ITEMS + NUM_TILE_TOOLS;                // PvZ 1.5: then the TILES tab
 // The bottom bar: every zombie, then Dr. Zomboss's tricks and lawn objects
 enum SandboxObject
 {
@@ -2340,7 +2342,10 @@ enum SandboxObject
     OBJ_VASE,              // Vasebreaker vase: a random plant or zombie inside
     OBJ_PLANT_VASE,        // leaf vase: a plant inside
     OBJ_ZOMBIE_VASE,       // zombie vase: a zombie inside
+    OBJ_TILE_FIRST,        // PvZ 1.5 TILES tab: OBJ_TILE_FIRST + TILE_TOOL_* (SandboxTiles.h)
+    OBJ_TILE_LAST = OBJ_TILE_FIRST + NUM_TILE_TOOLS - 1,
 };
+static bool IsTileObject(int theObject) { return theObject >= OBJ_TILE_FIRST && theObject <= OBJ_TILE_LAST; }
 static const int SANDBOX_NUM_MAPS = 9;   // the 7th, Sky, unlocks by beating Sky City; the 8th, Marsh, by beating Dino Marsh; the 9th, Wall, by traveling to the Great Wall
 static const int SANDBOX_SKY_MAP = 6;
 static const int SANDBOX_MARSH_MAP = 7;
@@ -2470,9 +2475,9 @@ static SandboxState gSandbox;
 
 // ---- PvZ 1.5 tabs (Danny): Zombies / Hazards on the bottom bar, Plants / Upgrades / Items on the seed bank ----
 enum { ZTAB_ZOMBIES, ZTAB_HAZARDS, NUM_ZOMBIE_TABS };
-enum { PTAB_PLANTS, PTAB_UPGRADES, PTAB_ITEMS, NUM_PLANT_TABS };
+enum { PTAB_PLANTS, PTAB_UPGRADES, PTAB_ITEMS, PTAB_TILES, NUM_PLANT_TABS };
 static const char* kZombieTabNames[NUM_ZOMBIE_TABS] = { "ZOMBIES", "HAZARDS" };
-static const char* kPlantTabNames[NUM_PLANT_TABS] = { "PLANTS", "UPGRADES", "ITEMS" };
+static const char* kPlantTabNames[NUM_PLANT_TABS] = { "PLANTS", "UPGRADES", "ITEMS", "TILES" };
 static const int ITEM_ENTRY = 1000;   // seed bank entries at or past this are objects (ITEM_ENTRY + OBJ_RAKE...)
 static const int TAB_W = 84, TAB_H = 19;
 
@@ -2513,7 +2518,13 @@ static std::vector<int> PlantBankEntries(int theTab)
     std::vector<int> aList;
     if (theTab == PTAB_ITEMS)
     {
-        for (int aObj = OBJ_RAKE; aObj < OBJ_RAKE + SANDBOX_NUM_EXTRAS; aObj++)
+        for (int aObj = OBJ_RAKE; aObj < OBJ_RAKE + SANDBOX_NUM_ITEMS; aObj++)
+            aList.push_back(ITEM_ENTRY + aObj);
+        return aList;
+    }
+    if (theTab == PTAB_TILES)   // PvZ 1.5
+    {
+        for (int aObj = OBJ_TILE_FIRST; aObj <= OBJ_TILE_LAST; aObj++)
             aList.push_back(ITEM_ENTRY + aObj);
         return aList;
     }
@@ -2657,6 +2668,7 @@ static void StartSandbox(LawnApp* theApp)
     gBalls.clear();
     gVans.clear();
     DinoMarsh_Reset();
+    SandboxTiles_Reset();   // PvZ 1.5: a new lawn starts with no tiles
     gSandbox.mActive = true;
     gSandbox.mHeldZombie = -1;
     theApp->mEasyPlantingCheat = true;   // free planting, no recharge
@@ -2720,6 +2732,7 @@ void Cheats_LeaveSandbox(LawnApp* theApp)
     gSandbox.mHeldZombie = -1;
     gBalls.clear();
     gVans.clear();
+    SandboxTiles_Reset();   // PvZ 1.5
     theApp->mEasyPlantingCheat = gSandbox.mPrevEasyPlanting;
 }
 
@@ -2739,6 +2752,19 @@ void Cheats_UpdateBoard(Board* theBoard)
         return;
 
     DinoMarsh_Update(theBoard);   // PvZ 1.5: dinosaurs placed from the Hazards tab
+    SandboxTiles_Update(theBoard);   // PvZ 1.5: fog, mining zones
+    {
+        // PvZ 1.5: holding a tile and dragging with the left button paints every tile passed over
+        WidgetManager* aWM = theBoard->mApp->mWidgetManager.get();
+        int aMouseX = aWM->mLastMouseX - theBoard->mX, aMouseY = aWM->mLastMouseY - theBoard->mY;
+        if (IsTileObject(gSandbox.mHeldZombie) && (aWM->mDownButtons & 1) && aMouseY >= 90 && aMouseY < BAR_Y - 4 &&
+            gSandbox.mStatusMenuOpen == MENU_NONE)
+        {
+            int aCol = theBoard->PixelToGridX(aMouseX, aMouseY), aRow = theBoard->PixelToGridY(aMouseX, aMouseY);
+            if (aCol >= 0 && aRow >= 0)
+                SandboxTiles_Apply(theBoard, aCol, aRow, gSandbox.mHeldZombie - OBJ_TILE_FIRST);
+        }
+    }
     theBoard->mSunMoney = 9990;
     theBoard->mPlantFood.mCount = PlantFood_GetMaxSlots(theBoard->mApp);
     theBoard->mPlantFood.mGlowQueue = 0;
@@ -3234,6 +3260,8 @@ static void FillCircle(Graphics* g, float theCX, float theCY, float theR)
 
 static const char* ObjectLabel(int theObject)
 {
+    if (IsTileObject(theObject))
+        return SandboxTiles_ToolLabel(theObject - OBJ_TILE_FIRST);
     switch (theObject)
     {
     case OBJ_GRAVESTONE: return "GRAVE";
@@ -3273,6 +3301,11 @@ static void DrawArtFit(Graphics* g, const char* theName, float x, float y, float
 
 static void DrawObjectIcon(Graphics* g, LawnApp* theApp, int theObject, float x, float y, float theSize)
 {
+    if (IsTileObject(theObject))
+    {
+        SandboxTiles_DrawToolIcon(g, theObject - OBJ_TILE_FIRST, x, y, theSize);
+        return;
+    }
     float aS = theSize / 46.0f;
     switch (theObject)
     {
@@ -3406,6 +3439,8 @@ static void DrawSandboxTooltip(Graphics* g, int theCenterX, int theAnchorY, bool
 
 static std::string BarEntryName(int theEntry)
 {
+    if (IsTileObject(theEntry))
+        return SandboxTiles_ToolName(theEntry - OBJ_TILE_FIRST);
     switch (theEntry)
     {
     case OBJ_GRAVESTONE: return "Gravestone";
@@ -3688,7 +3723,22 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
     {
         int aMouseX = aApp->mWidgetManager->mLastMouseX - theBoard->mX;
         int aMouseY = aApp->mWidgetManager->mLastMouseY - theBoard->mY;
-        if (aMouseY < BAR_Y - 2 && gSandbox.mHeldZombie >= OBJ_GRAVESTONE)
+        if (aMouseY < BAR_Y - 2 && IsTileObject(gSandbox.mHeldZombie))
+        {
+            // PvZ 1.5 tiles: outline the tile under the mouse, small icon at the cursor
+            Graphics aHeldG(*g);
+            int aCol = theBoard->PixelToGridX(aMouseX, aMouseY), aRow = theBoard->PixelToGridY(aMouseX, aMouseY);
+            if (aCol >= 0 && aRow >= 0 && aMouseY >= 80)
+            {
+                int aTileH = (theBoard->StageHasPool() || theBoard->StageHasRoof()) ? 85 : 100;
+                int aTX = theBoard->GridToPixelX(aCol, aRow), aTY = theBoard->GridToPixelY(aCol, aRow);
+                aHeldG.SetColor(gSandbox.mHeldZombie == OBJ_TILE_FIRST + TILE_TOOL_DELETE ? Color(255, 90, 80, 220) : Color(255, 240, 120, 220));
+                aHeldG.DrawRect(aTX, aTY, 79, aTileH - 1);
+                aHeldG.DrawRect(aTX + 1, aTY + 1, 77, aTileH - 3);
+            }
+            DrawObjectIcon(&aHeldG, aApp, gSandbox.mHeldZombie, static_cast<float>(aMouseX + 6), static_cast<float>(aMouseY + 6), 34.0f);
+        }
+        else if (aMouseY < BAR_Y - 2 && gSandbox.mHeldZombie >= OBJ_GRAVESTONE)
         {
             Graphics aHeldG(*g);
             DrawObjectIcon(&aHeldG, aApp, gSandbox.mHeldZombie, static_cast<float>(aMouseX - 35), static_cast<float>(aMouseY - 35), 70.0f);
@@ -3757,7 +3807,7 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
             {
                 Rect aRect = RakePacketRect(theBoard, aIndex);
                 DrawSandboxTooltip(g, aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + 2, false, BarEntryName(aObj),
-                    aObj == OBJ_RAKE ? "" : "CLICK A VASE ON THE LAWN TO BREAK IT");
+                    IsTileObject(aObj) ? SandboxTiles_ToolNote(aObj - OBJ_TILE_FIRST) : aObj == OBJ_RAKE ? "" : "CLICK A VASE ON THE LAWN TO BREAK IT");
             }
         }
     }
@@ -4030,6 +4080,12 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
 
         int aRow = theBoard->PixelToGridY(x, y);
         int aCol = theBoard->PixelToGridX(x, y);
+        if (IsTileObject(gSandbox.mHeldZombie))   // PvZ 1.5: paint a tile (dragging keeps painting, see Cheats_UpdateBoard)
+        {
+            if (aCol >= 0 && aRow >= 0)
+                SandboxTiles_Apply(theBoard, aCol, aRow, gSandbox.mHeldZombie - OBJ_TILE_FIRST);
+            return true;
+        }
         if (aRow < 0 || aRow >= MAX_GRID_SIZE_Y || !theBoard->RowCanHaveZombies(aRow))
             return true;
 

@@ -32,6 +32,7 @@
 #include "Zombie.h"
 #include "DinoMarsh.h"
 #include "Primal.h"   // PvZ 1.5
+#include "SandboxTiles.h"   // PvZ 1.5: Sandbox tiles
 #include "Cutscene.h"
 #include "GridItem.h"
 #include "Challenge.h"
@@ -863,6 +864,16 @@ void Board::LoadBackgroundImages()
 	default:
 		PVZP_ASSERT(false);
 		break;
+	}
+
+	// PvZ 1.5: Sandbox tiles borrow the bare dirt, fog clouds and roof shingles of other lawns
+	if (Cheats_IsSandbox())
+	{
+		for (const char* aName : { "DelayLoad_Background1", "DelayLoad_BackgroundUnsodded", "DelayLoad_Background4", "DelayLoad_Background5" })
+		{
+			if (std::find(mLoadedResourceNames.begin(), mLoadedResourceNames.end(), aName) == mLoadedResourceNames.end())
+				mLoadedResourceNames.push_back(aName);
+		}
 	}
 
 	for (std::string& resource : mLoadedResourceNames)
@@ -2842,9 +2853,13 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	}
 	{
 		// PvZ 1.5 Sky City: open sky needs a box (Flower Pot), and the far sky can't be planted on
-		int aSkyRule = Cheats_SkyPlantingRule(this, theGridX, theGridY, theSeedType, aHasSkyPot);
+		int aSkyRule = SandboxTiles_IsGrass(this, theGridX, theGridY) ? -1 : Cheats_SkyPlantingRule(this, theGridX, theGridY, theSeedType, aHasSkyPot);   // PvZ 1.5: a Sandbox Grass tile is solid ground
 		if (aSkyRule >= 0)
 			return static_cast<PlantingReason>(aSkyRule);
+		// PvZ 1.5 Sandbox tiles: Air takes only flying plants, Roof needs a pot
+		int aTileRule = SandboxTiles_PlantingRule(this, theGridX, theGridY, theSeedType, aHasSkyPot, aHasFlowerPot);
+		if (aTileRule >= 0)
+			return static_cast<PlantingReason>(aTileRule);
 	}
 	Plant* aNormalPlant = aPlantOnLawn.mNormalPlant;
 	if (theSeedType == SeedType::SEED_LILYPAD || theSeedType == SeedType::SEED_TANGLEKELP || theSeedType == SeedType::SEED_SEASHROOM)
@@ -2862,7 +2877,8 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	}
 	if (theSeedType == SeedType::SEED_SPIKEWEED || theSeedType == SeedType::SEED_SPIKEROCK)
 	{
-		if (aGridSquare == GridSquareType::GRIDSQUARE_POOL || StageHasRoof() || aUnderPlant || Cheats_IsGreatWall())   // PvZ 1.5: stone
+		bool aSandboxGrass = SandboxTiles_IsGrass(this, theGridX, theGridY);   // PvZ 1.5: a Sandbox Grass tile is soil, even on the roof
+		if (aGridSquare == GridSquareType::GRIDSQUARE_POOL || ((StageHasRoof() || Cheats_IsGreatWall()) && !aSandboxGrass) || aUnderPlant)   // PvZ 1.5: stone
 		{
 			return PlantingReason::PLANTING_NEEDS_GROUND;
 		}
@@ -2883,7 +2899,8 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	{
 		return (aNormalPlant || aUnderPlant || aPumpkinPlant) ? PlantingReason::PLANTING_NOT_HERE : PlantingReason::PLANTING_OK;
 	}
-	if ((StageHasRoof() || Cheats_IsGreatWall()) && !aHasFlowerPot && theSeedType != SeedType::SEED_SKYSHOOTER && theSeedType != SeedType::SEED_SPINAPPLE)   // PvZ 1.5: the Great Wall is stone too
+	if ((StageHasRoof() || Cheats_IsGreatWall()) && !aHasFlowerPot && theSeedType != SeedType::SEED_SKYSHOOTER && theSeedType != SeedType::SEED_SPINAPPLE &&
+		!SandboxTiles_IsGrass(this, theGridX, theGridY))   // PvZ 1.5: a Sandbox Grass tile needs no pot   // PvZ 1.5: the Great Wall is stone too
 	{
 		return PlantingReason::PLANTING_NEEDS_POT;
 	}
@@ -5989,6 +6006,7 @@ void Board::DrawBackdrop(Graphics* g)
 	if (SkyCity_DrawBackdrop(this, g) || DinoMarsh_DrawBackdrop(this, g) || Cheats_DrawGreatWallBackdrop(this, g))   // PvZ 1.5 Sky City / Dino Marsh / Great Wall pictures
 	{
 		mChallenge->DrawBackdrop(g);
+		SandboxTiles_DrawGround(this, g);   // PvZ 1.5: Sandbox tiles
 		DinoMarsh_DrawGround(this, g);   // PvZ 1.5: Sandbox dinosaurs
 		return;
 	}
@@ -6060,6 +6078,7 @@ void Board::DrawBackdrop(Graphics* g)
 		aClipG.SetColorizeImages(false);
 	}
 	mChallenge->DrawBackdrop(g);
+	SandboxTiles_DrawGround(this, g);   // PvZ 1.5: Sandbox tiles
 	DinoMarsh_DrawGround(this, g);   // PvZ 1.5: Sandbox dinosaurs
 	if (mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO && StageHasGraveStones())
 	{
@@ -6468,7 +6487,7 @@ void Board::DrawGameObjects(Graphics* g)
 		}
 		AddUIRenderItem(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_DOOR_MASK, aZPos);
 	}
-	if (StageHasFog())
+	if (StageHasFog() || SandboxTiles_HasFog(this))   // PvZ 1.5: or Sandbox fog tiles
 	{
 		AddUIRenderItem(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_FOG, MakeRenderOrder(RenderLayer::RENDER_LAYER_FOG, 0, 0));
 	}
@@ -6662,7 +6681,9 @@ void Board::DrawGameObjects(Graphics* g)
 			break;
 
 		case RenderObjectType::RENDER_ITEM_FOG:
-			DrawFog(g);
+			if (StageHasFog())
+				DrawFog(g);
+			SandboxTiles_DrawFog(this, g);   // PvZ 1.5
 			break;
 
 		case RenderObjectType::RENDER_ITEM_STORM:

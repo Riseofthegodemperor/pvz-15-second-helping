@@ -8,6 +8,7 @@
 #include "Projectile.h"
 #include "ModArt.h"
 #include "DinoMarsh.h"   // PvZ 1.5: the Jurassic Marsh 5 Zombot
+#include "SandboxTiles.h"   // PvZ 1.5: Sandbox Air tiles
 #include "../Resources.h"
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpCommon.h"
@@ -49,6 +50,14 @@ static Image* SkyImage(LawnApp* theApp)
         gSkyImage.reset(theApp->GetImage(aPath));
     }
     return gSkyImage.get();
+}
+
+// PvZ 1.5: the Sandbox Air tiles borrow open sky from this picture (SandboxTiles.cpp)
+Image* SkyCity_GetSkyImage(LawnApp* theApp, int& theImageX, int& theImageY)
+{
+    theImageX = SKY_IMAGE_X;
+    theImageY = SKY_IMAGE_Y;
+    return SkyImage(theApp);
 }
 
 bool SkyCity_DrawBackdrop(Board* theBoard, Graphics* g)
@@ -375,6 +384,10 @@ static void DrawCloak(Zombie* theZombie, Graphics* g, float theX, float theY)
 // Out over the open sky (past the deck)?
 static bool IsOverSky(Zombie* theZombie)
 {
+    if (SandboxTiles_ZombieOverAir(theZombie))   // PvZ 1.5: a Sandbox Air tile
+        return true;
+    if (SandboxTiles_ZombieOverGrass(theZombie))   // PvZ 1.5: a Sandbox Grass tile is solid ground, even on the Sky map
+        return false;
     if (!Cheats_IsSkyMap())
         return false;
     float aCenter = theZombie->mPosX + theZombie->mZombieRect.mX + theZombie->mZombieRect.mWidth / 2.0f;

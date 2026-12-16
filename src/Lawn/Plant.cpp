@@ -22,6 +22,7 @@
 #include "Coin.h"
 #include "Plant.h"
 #include "PlantFood.h"
+#include "SandboxTiles.h"   // PvZ 1.5
 #include "Board.h"
 #include "Zombie.h"
 #include "Cutscene.h"
@@ -4744,6 +4745,7 @@ void Plant::BlowAwayFliers()
 
 	mApp->PlaySample(SOUND_BLOVER);
 	mBoard->mFogBlownCountDown = 4000;
+	SandboxTiles_BlowFog(mBoard);   // PvZ 1.5: placed fog tiles go for good
 }
 
 void Plant::KillAllPlantsNearDoom()

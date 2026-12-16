@@ -1,6 +1,7 @@
 #include <ctime>
 #include <vector>
 #include "Coin.h"
+#include "SandboxTiles.h"   // PvZ 1.5
 #include "Board.h"
 #include "Plant.h"
 #include "Zombie.h"
@@ -2004,6 +2005,7 @@ void PlantFood_AfterSpecial(Plant* thePlant)
         PushZombiesBack(thePlant);
         if (aBoard->StageHasFog())
             aBoard->mFogBlownCountDown = std::max(aBoard->mFogBlownCountDown, 6000);
+        SandboxTiles_BlowFog(aBoard);               // Sandbox fog tiles go for good
         break;
 
     case SeedType::SEED_INSTANT_COFFEE:             // Espresso: wakes every mushroom
