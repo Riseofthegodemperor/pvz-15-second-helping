@@ -495,55 +495,89 @@ static void DrawPiece(Graphics* g, Image* theImage, const Rect& theDest, int the
     g->DrawImage(theImage, theDest, Rect(theSrcX, theSrcY, std::min(theSrcW, theImage->mWidth), std::min(theSrcH, theImage->mHeight)));
 }
 
+// A lane of a 5-lane lawn picture (Day, Night, unsodded, Sky City): lanes are 100 tall from
+// theLane0Y in the picture. On 6-lane and roof lawns the tiles are 85 tall, so the middle 85 is
+// cut out (nothing squashed), and the 6-lane maps only use lanes 0-3 (the 5th lane's bottom has
+// the edge of the lawn in it).
+static void DrawLawnPiece(Board* theBoard, Graphics* g, Image* theImage, const Rect& theDest, int theSrcX, int theLane0Y, int theRow)
+{
+    int aLane = theBoard->StageHas6Rows() ? theRow % 4 : std::min(theRow, 4);
+    if (theDest.mHeight < 100)
+        DrawPiece(g, theImage, theDest, theSrcX, theLane0Y + aLane * 100 + 7, 80, 85);
+    else
+        DrawPiece(g, theImage, theDest, theSrcX, theLane0Y + aLane * 100, 80, 100);
+}
+
+static void DrawNightShade(Graphics* g, const Rect& theDest)
+{
+    g->SetColor(Color(10, 20, 60, 120));   // pictures with no night version get darkened
+    g->FillRect(theDest);
+}
+
 static void DrawGroundTile(Board* theBoard, Graphics* g, int theCol, int theRow, TileGround theGround)
 {
     Rect aDest = TileRect(theBoard, theCol, theRow);
-    int aRow5 = std::min(theRow, 4);
+    bool aNight = theBoard->StageIsNight();   // Night, Fog and Moon maps: night versions
+    int aSrcX = LAWN_XMIN + theCol * 80 + BOARD_OFFSET;
     switch (theGround)
     {
     case GROUND_GRASS:
-        // the Day lawn, same tile (keeps its light/dark checker pattern)
-        if (IMAGE_BACKGROUND1)
-            DrawPiece(g, IMAGE_BACKGROUND1, aDest, LAWN_XMIN + theCol * 80 + BOARD_OFFSET, LAWN_YMIN + aRow5 * 100, 80, 100);
+    {
+        // the Day (or Night) lawn, same tile, so it keeps the light/dark checker pattern
+        Image* aLawn = aNight ? IMAGE_BACKGROUND2 : IMAGE_BACKGROUND1;
+        if (aLawn)
+            DrawLawnPiece(theBoard, g, aLawn, aDest, aSrcX, LAWN_YMIN, theRow);
         else
         {
             g->SetColor((theCol + theRow) % 2 ? Color(90, 170, 50) : Color(110, 190, 60));
             g->FillRect(aDest);
+            if (aNight)
+                DrawNightShade(g, aDest);
         }
         break;
+    }
     case GROUND_DIRT:
         // the bare lawn of level 1-1, same tile
         if (IMAGE_BACKGROUND1UNSODDED)
-            DrawPiece(g, IMAGE_BACKGROUND1UNSODDED, aDest, LAWN_XMIN + theCol * 80 + BOARD_OFFSET, LAWN_YMIN + aRow5 * 100, 80, 100);
+            DrawLawnPiece(theBoard, g, IMAGE_BACKGROUND1UNSODDED, aDest, aSrcX, LAWN_YMIN, theRow);
         else
         {
             g->SetColor(Color(120, 80, 45));
             g->FillRect(aDest);
         }
+        if (aNight)
+            DrawNightShade(g, aDest);
         break;
     case GROUND_ROOF:
-        // the flat part of the roof (columns 5-8), same lane
-        if (IMAGE_BACKGROUND5)
-            DrawPiece(g, IMAGE_BACKGROUND5, aDest, LAWN_XMIN + (5 + theCol % 4) * 80 + BOARD_OFFSET, LAWN_YMIN - 10 + aRow5 * 85, 80, 85);
+    {
+        // the flat part of the roof (columns 5-8): the Moon lawn's roof at night
+        Image* aRoof = aNight && IMAGE_BACKGROUND6BOSS ? IMAGE_BACKGROUND6BOSS : IMAGE_BACKGROUND5;
+        int aLane = theBoard->StageHas6Rows() ? theRow % 4 : std::min(theRow, 4);
+        if (aRoof)
+            DrawPiece(g, aRoof, aDest, LAWN_XMIN + (5 + theCol % 4) * 80 + BOARD_OFFSET, LAWN_YMIN - 10 + aLane * 85, 80, 85);
         else
         {
             g->SetColor(Color(150, 60, 45));
             g->FillRect(aDest);
         }
+        if (aNight && aRoof != IMAGE_BACKGROUND6BOSS)
+            DrawNightShade(g, aDest);
         break;
+    }
     case GROUND_WATER:
     {
-        // the pool's water picture (it starts at 34, 278 on the pool lawn and covers two lanes)
-        if (IMAGE_POOL)
-            DrawPiece(g, IMAGE_POOL, aDest, LAWN_XMIN + theCol * 80 - 34, (theRow % 2) * 85, 80, 85);
+        // the middle of the pool's water picture (its top and bottom have the stone rim)
+        Image* aPool = aNight && IMAGE_POOL_NIGHT ? IMAGE_POOL_NIGHT : IMAGE_POOL;
+        if (aPool)
+            DrawPiece(g, aPool, aDest, LAWN_XMIN + theCol * 80 - 34, std::max(0, (aPool->mHeight - 85) / 2), 80, 85);
         else
         {
-            g->SetColor(Color(50, 120, 200));
+            g->SetColor(aNight ? Color(25, 60, 110) : Color(50, 120, 200));
             g->FillRect(aDest);
         }
         // a slow shimmer so it reads as water
         float aT = static_cast<float>(theBoard->mMainCounter % 400) / 400.0f * 6.2832f;
-        int aShine = static_cast<int>(18 + 14 * sinf(aT + theCol * 0.9f + theRow * 1.7f));
+        int aShine = static_cast<int>((18 + 14 * sinf(aT + theCol * 0.9f + theRow * 1.7f)) * (aNight ? 0.6f : 1.0f));
         g->SetColor(Color(200, 235, 255, aShine));
         g->FillRect(aDest.mX + 6, aDest.mY + aDest.mHeight / 3 + static_cast<int>(4 * sinf(aT + theCol)), aDest.mWidth - 12, 3);
         g->FillRect(aDest.mX + 14, aDest.mY + aDest.mHeight * 2 / 3 + static_cast<int>(4 * cosf(aT + theRow)), aDest.mWidth - 28, 2);
@@ -555,9 +589,9 @@ static void DrawGroundTile(Board* theBoard, Graphics* g, int theCol, int theRow,
         Image* aSky = SkyCity_GetSkyImage(theBoard->mApp, aImageX, aImageY);
         if (aSky)
         {
-            // open sky from the far side of the Sky City picture (past the airship deck), same lane
+            // open sky from the far side of the Sky City picture (past the airship deck)
             int aSrcCol = 4 + theCol % 5;
-            DrawPiece(g, aSky, aDest, LAWN_XMIN + aSrcCol * 80 - aImageX, LAWN_YMIN + aRow5 * 100 - aImageY, 80, 100);
+            DrawLawnPiece(theBoard, g, aSky, aDest, LAWN_XMIN + aSrcCol * 80 - aImageX, LAWN_YMIN - aImageY, theRow);
         }
         else
         {
@@ -567,6 +601,8 @@ static void DrawGroundTile(Board* theBoard, Graphics* g, int theCol, int theRow,
             g->FillRect(aDest.mX + 12, aDest.mY + 30, 40, 12);
             g->FillRect(aDest.mX + 22, aDest.mY + 22, 22, 10);
         }
+        if (aNight)
+            DrawNightShade(g, aDest);
         break;
     }
     default:
@@ -663,10 +699,14 @@ static void DrawFogCloud(Board* theBoard, Graphics* g, int theCol, int theRow, i
         int aLook = (theCol * 3 + theRow * 5) % 20;
         int aShade = std::clamp(static_cast<int>(255 - aLook * 1.5f - aMotion * 1.5f), 0, 255);
         int aLight = std::clamp(static_cast<int>(255 - aLook - aMotion), 0, 255);
-        g->SetColorizeImages(true);
-        g->SetColor(Color(aShade, aShade, aLight, theAlpha));
-        g->DrawImageCel(aFog, static_cast<int>(aDest.mX - 15 + theOffsetX), aDest.mY - 60 + aDest.mHeight / 2, aLook % aFog->mNumCols, 0);
-        g->SetColorizeImages(false);
+        // one cloud is about two tiles wide: center it on the tile and keep it from covering the next one
+        int aCelW = aFog->GetCelWidth(), aCelH = aFog->GetCelHeight();
+        Graphics aG(*g);
+        aG.ClipRect(static_cast<int>(aDest.mX - 10 + theOffsetX), aDest.mY - 12, aDest.mWidth + 20, aDest.mHeight + 24);
+        aG.SetColorizeImages(true);
+        aG.SetColor(Color(aShade, aShade, aLight, theAlpha));
+        aG.DrawImageCel(aFog, static_cast<int>(aDest.mX + 40 - aCelW / 2 + theOffsetX), aDest.mY + aDest.mHeight / 2 - aCelH / 2, aLook % aFog->mNumCols, 0);
+        aG.SetColorizeImages(false);
     }
     else
     {

@@ -869,7 +869,8 @@ void Board::LoadBackgroundImages()
 	// PvZ 1.5: Sandbox tiles borrow the bare dirt, fog clouds and roof shingles of other lawns
 	if (Cheats_IsSandbox())
 	{
-		for (const char* aName : { "DelayLoad_Background1", "DelayLoad_BackgroundUnsodded", "DelayLoad_Background4", "DelayLoad_Background5" })
+		for (const char* aName : { "DelayLoad_Background1", "DelayLoad_Background2", "DelayLoad_BackgroundUnsodded", "DelayLoad_Background4",
+			"DelayLoad_Background5", "DelayLoad_Background6" })   // (2 and 6: the night lawn and the Moon roof, for night tiles)
 		{
 			if (std::find(mLoadedResourceNames.begin(), mLoadedResourceNames.end(), aName) == mLoadedResourceNames.end())
 				mLoadedResourceNames.push_back(aName);
