@@ -50,7 +50,6 @@
 #include "MegaGatling.h"
 #include "Primal.h"   // PvZ 1.5
 #include "MegaDoom.h"
-#include "PvZ15Debug.h" // PvZ 1.5: in-game debug logging
 
 extern const float MACADAMIA_SCALE = 0.55f;
 
@@ -291,10 +290,6 @@ constinit const PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
 	{ .mSeedType = SeedType::SEED_PRIMAL_POTATOMINE, .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_POTATOMINE,    .mPacketIndex = 37, .mSeedCost = 75,  .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "PRIMAL_POTATO_MINE" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_PERFUME_SHROOM,    .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_HYPNOSHROOM,   .mPacketIndex = 10, .mSeedCost = 150, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "PERFUME_SHROOM" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_MEGA_CHOMPER,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_CHOMPER,       .mPacketIndex = 31, .mSeedCost = 250, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "MEGA_CHOMPER" },   // PvZ 1.5
-	{ .mSeedType = SeedType::SEED_SOLAR_PEA,         .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_PEASHOOTER,    .mPacketIndex = 0,  .mSeedCost = 500, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "SOLAR_PEA" },         // PvZ 1.5
-	{ .mSeedType = SeedType::SEED_LUNAR_SHROOM,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_PUFFSHROOM,    .mPacketIndex = 20, .mSeedCost = 300, .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 100,  .mPlantName = "LUNAR_SHROOM" },      // PvZ 1.5
-	{ .mSeedType = SeedType::SEED_MIRROR_PEA,        .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_PEASHOOTER,    .mPacketIndex = 0,  .mSeedCost = 225, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "MIRROR_PEA" },        // PvZ 1.5
-	{ .mSeedType = SeedType::SEED_BLACKBERRY_CANNON, .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_CABBAGEPULT,   .mPacketIndex = 11, .mSeedCost = 125, .mRefreshTime = 2000,   .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 200,  .mPlantName = "BLACKBERRY_CANNON" }, // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_EXPLODE_O_NUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "EXPLODE_O_NUT" },
 	{ .mSeedType = SeedType::SEED_GIANT_WALLNUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "GIANT_WALLNUT" },
 	{ .mSeedType = SeedType::SEED_SPROUT,            .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_ZENGARDEN_SPROUT, .mPacketIndex = 33, .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "SPROUT" },
@@ -724,9 +719,6 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	case SeedType::SEED_TANGLEKELP:
 		PVZP_ASSERT(aBodyReanim);
 		aBodyReanim->SetTruncateDisappearingFrames();
-	case SeedType::SEED_SOLAR_PEA:          // PvZ 1.5
-		mPlantHealth = 350;
-		break;
 	default:
 		break;
 	}
@@ -1250,14 +1242,6 @@ void Plant::UpdateShooter()
 			FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
 		}
 		else if (mSeedType == SeedType::SEED_SPLITPEA)
-		{
-			FindTargetAndFire(mRow, PlantWeapon::WEAPON_SECONDARY);
-		}
-	}
-	// PvZ 1.5: Solar Pea and Lunar Shroom fire their secondary halfway through the reload
-	if (mLaunchCounter == mLaunchRate / 2)
-	{
-		if (mSeedType == SeedType::SEED_SOLAR_PEA || mSeedType == SeedType::SEED_LUNAR_SHROOM)
 		{
 			FindTargetAndFire(mRow, PlantWeapon::WEAPON_SECONDARY);
 		}
@@ -3698,8 +3682,7 @@ void Plant::UpdateShooting()
 		{
 			Fire(nullptr, mRow, PlantWeapon::WEAPON_SECONDARY);
 		}
-		else if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_ICEBERG_LETTUCE || mSeedType == SeedType::SEED_KERNELPULT || mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON ||
-			mSeedType == SeedType::SEED_BLACKBERRY_CANNON)   // PvZ 1.5: lobbed berry uses same zombie-target branch
+		else if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_ICEBERG_LETTUCE || mSeedType == SeedType::SEED_KERNELPULT || mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
 		{
 			PlantWeapon aPlantWeapon = PlantWeapon::WEAPON_PRIMARY;
 			if (mState == PlantState::STATE_KERNELPULT_BUTTER)
@@ -4481,75 +4464,6 @@ void Plant::Draw(Graphics* g)
 				{
 					// PvZ 1.5: Bubba's Hurrikale art instead of the Blover
 				}
-				else if (mSeedType == SeedType::SEED_SOLAR_PEA)
-				{
-					// PvZ 1.5: Bubba's Solar Pea art, centered and bottom-aligned in the tile
-					const char* aArtName = (mBoard == nullptr) ? "solar_pea_al" : "solar_pea";
-					Image* aArt = ModArt_Get(aArtName);
-					if (aArt)
-					{
-						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
-						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
-						ModArt_Draw(g, aArtName, aLeft, aTop);
-					}
-					else aBodyReanim->Draw(g);
-				}
-				else if (mSeedType == SeedType::SEED_MIRROR_PEA)
-				{
-					// PvZ 1.5: Bubba's Mirror Pea art, centered and bottom-aligned in the tile
-					const char* aArtName = (mBoard == nullptr) ? "mirror_pea_al" : "mirror_pea";
-					Image* aArt = ModArt_Get(aArtName);
-					if (aArt)
-					{
-						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
-						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
-						ModArt_Draw(g, aArtName, aLeft, aTop);
-					}
-					else aBodyReanim->Draw(g);
-				}
-				else if (mSeedType == SeedType::SEED_BLACKBERRY_CANNON)
-				{
-					// PvZ 1.5: Bubba's Blackberry Cannon art, centered and bottom-aligned in the tile
-					const char* aArtName = (mBoard == nullptr) ? "blackberry_cannon_al" : "blackberry_cannon";
-					Image* aArt = ModArt_Get(aArtName);
-					if (aArt)
-					{
-						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
-						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
-						ModArt_Draw(g, aArtName, aLeft, aTop);
-					}
-					else aBodyReanim->Draw(g);
-				}
-				else if (mSeedType == SeedType::SEED_LUNAR_SHROOM)
-				{
-					// PvZ 1.5: Bubba's Lunar Shroom art (tinted blue if asleep)
-					const char* aArtName = (mBoard == nullptr) ? "lunar_shroom_al" : "lunar_shroom";
-					Image* aArt = ModArt_Get(aArtName);
-					if (aArt)
-					{
-						float aLeft = aOffsetX + 40.0f - aArt->GetWidth() / 2.0f;
-						float aTop  = aOffsetY + 76.0f - aArt->GetHeight();
-						if (mIsAsleep)
-						{
-							// draw with blue multiplicative tint for the sleep state
-							bool aWasColorize = g->GetColorizeImages();
-							g->SetColorizeImages(true);
-							g->SetColor(Color(90, 90, 160, 255));
-							Rect aSrc(0, 0, aArt->GetWidth(), aArt->GetHeight());
-							Rect aDst((int)aLeft, (int)aTop, aArt->GetWidth(), aArt->GetHeight());
-							g->DrawImage(aArt, aDst, aSrc);
-							g->SetColorizeImages(aWasColorize);
-						}
-						else
-						{
-							ModArt_Draw(g, aArtName, aLeft, aTop);
-						}
-					}
-					else
-					{
-						aBodyReanim->Draw(g);
-					}
-				}
 				else
 				{
 					aBodyReanim->Draw(g);
@@ -5099,18 +5013,6 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	case SeedType::SEED_COBCANNON:
 		aProjectileType = ProjectileType::PROJECTILE_COBBIG;
 		break;
-	case SeedType::SEED_SOLAR_PEA:        // PvZ 1.5
-		aProjectileType = ProjectileType::PROJECTILE_CHAIN_BEAM;
-		break;
-	case SeedType::SEED_LUNAR_SHROOM:     // PvZ 1.5: puff-shroom shaped shots
-		aProjectileType = ProjectileType::PROJECTILE_PUFF;
-		break;
-	case SeedType::SEED_MIRROR_PEA:       // PvZ 1.5
-		aProjectileType = ProjectileType::PROJECTILE_GLASS_SHARD;
-		break;
-	case SeedType::SEED_BLACKBERRY_CANNON: // PvZ 1.5
-		aProjectileType = ProjectileType::PROJECTILE_BLACKBERRY;
-		break;
 	default:
 		PVZP_ASSERT(false);
 		return;
@@ -5118,16 +5020,6 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	if (mSeedType == SeedType::SEED_KERNELPULT && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
 	{
 		aProjectileType = ProjectileType::PROJECTILE_BUTTER;
-	}
-	// PvZ 1.5: Solar Pea secondary fires a sun-bomb
-	if (mSeedType == SeedType::SEED_SOLAR_PEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
-	{
-		aProjectileType = ProjectileType::PROJECTILE_SUN_BOMB;
-	}
-	// PvZ 1.5: Lunar Shroom secondary fires a lobbed puff
-	if (mSeedType == SeedType::SEED_LUNAR_SHROOM && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
-	{
-		aProjectileType = ProjectileType::PROJECTILE_PUFF;
 	}
 
 	mApp->PlayFoley(FoleyType::FOLEY_THROW);
@@ -5275,24 +5167,9 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aProjectile->mLettuce = true;
 	if (mSeedType == SeedType::SEED_SKYSHOOTER && Sexy::Rand(100) < 12)
 		aProjectile->mKnockback = true;   // rarely: knocks the zombie back
-	if (mSeedType == SeedType::SEED_MIRROR_PEA)   // PvZ 1.5: mirror pea fires glass shards forward only
-	{
-		aProjectile->mGlass = true;
-		// PvZ 1.5: forward only (backward shot removed per Bubba's request)
-		static bool sMirrorLogged = false;
-		if (!sMirrorLogged) { PvZ15Log("[Fix4] MirrorPea: forward-only shot (backward removed)"); sMirrorLogged = true; }
-	}
-
-	// PvZ 1.5: log Solar Pea beam fire (plant mouth = projectile start)
-	if (mSeedType == SeedType::SEED_SOLAR_PEA && thePlantWeapon == PlantWeapon::WEAPON_PRIMARY)
-		PvZ15Log("[Fix3] SolarPea beam fire: mouth_x=%.1f mouth_y=%.1f proj_start_x=%.1f proj_start_y=%.1f",
-			(float)aOriginX, (float)aOriginY, (float)aProjectile->mPosX, (float)aProjectile->mPosY);
 
 	if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_ICEBERG_LETTUCE || mSeedType == SeedType::SEED_KERNELPULT ||
-		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON ||
-		mSeedType == SeedType::SEED_BLACKBERRY_CANNON ||  // PvZ 1.5: lobbed berries
-		(mSeedType == SeedType::SEED_SOLAR_PEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY) ||  // PvZ 1.5: lobbed sun-bomb
-		(mSeedType == SeedType::SEED_LUNAR_SHROOM && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)) // PvZ 1.5: lobbed puff
+		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
 	{
 		float aRangeX, aRangeY;
 		if (theTargetZombie)
@@ -5333,13 +5210,6 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aProjectile->mVelY = 0.0f;
 		aProjectile->mVelZ = aRangeY / 120.0f - 7.0f;
 		aProjectile->mAccZ = 0.115f;
-		// PvZ 1.5: log Blackberry Cannon shot targeting
-		if (mSeedType == SeedType::SEED_BLACKBERRY_CANNON)
-		{
-			float aLandX = aOriginX + aRangeX + 30.0f;
-			float aZombieX = theTargetZombie ? theTargetZombie->mPosX : -1.0f;
-			PvZ15Log("[Fix2] BlackberryCannon: zombie_x=%.1f landing_x=%.1f", aZombieX, aLandX);
-		}
 	}
 	else if (mSeedType == SeedType::SEED_THREEPEATER)
 	{
@@ -5754,7 +5624,6 @@ bool Plant::IsNocturnal(SeedType theSeedtype)
 		theSeedtype == SeedType::SEED_HYPNOSHROOM ||
 		theSeedtype == SeedType::SEED_DOOMSHROOM ||
 		theSeedtype == SeedType::SEED_MEGA_DOOM ||   // PvZ 1.5
-		theSeedtype == SeedType::SEED_LUNAR_SHROOM || // PvZ 1.5
 		theSeedtype == SeedType::SEED_ICESHROOM ||
 		theSeedtype == SeedType::SEED_MAGNETSHROOM ||
 		theSeedtype == SeedType::SEED_SCAREDYSHROOM ||
@@ -5772,7 +5641,6 @@ bool Plant::IsFungus(SeedType theSeedtype)
 		theSeedtype == SeedType::SEED_ICESHROOM ||
 		theSeedtype == SeedType::SEED_DOOMSHROOM ||
 		theSeedtype == SeedType::SEED_MEGA_DOOM ||   // PvZ 1.5
-		theSeedtype == SeedType::SEED_LUNAR_SHROOM || // PvZ 1.5
 		theSeedtype == SeedType::SEED_SEASHROOM ||
 		theSeedtype == SeedType::SEED_MAGNETSHROOM ||
 		theSeedtype == SeedType::SEED_GLOOMSHROOM;

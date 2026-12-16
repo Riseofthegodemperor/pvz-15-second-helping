@@ -230,8 +230,6 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     mSkyFallScale = 1.0f;
     mSkyParachute = false;
     mJurassicBully = false;
-    mBleedTimer = 0;      // PvZ 1.5: glass shard bleed
-    mBleedTickTimer = 0;
 	mRelatedZombieID = ZombieID::ZOMBIEID_NULL;
 	mZombieRect = Rect(36, 0, 42, 115);
 	mZombieAttackRect = Rect(50, 0, 20, 115);
@@ -4430,17 +4428,6 @@ void Zombie::Update()
 			}
 
 			Animate();
-		}
-
-		// PvZ 1.5: bleed from glass shards
-		if (mBleedTimer > 0)
-		{
-			mBleedTimer--;
-			if (--mBleedTickTimer <= 0)
-			{
-				mBleedTickTimer = 100;  // 2 seconds at 50 ticks/sec
-				if (!mDead) TakeDamage(5, 0U);
-			}
 		}
 
 		mJustGotShotCounter--;

@@ -82,9 +82,6 @@ public:
 	int32_t                 mShooterCol;        // column of the plant that fired it (Friendly Fire), -1 if unknown        // Plant Food: blue Torchwood (x3), electric Cactus (x2)
 	ZombieID                mTargetZombieID;
 	int32_t                 mLastPortalX;
-	bool                    mGlass;         // PvZ 1.5: glass shard, applies bleed on hit
-	bool                    mLumos;         // PvZ 1.5: lumos-converted (passed through Plantern)
-	int32_t                 mChainLevel;    // PvZ 1.5: chain beam jump count
 
 public:
 	Projectile();

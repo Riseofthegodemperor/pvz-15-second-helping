@@ -20,7 +20,6 @@
  */
 
 #include "Board.h"
-#include "ModArt.h"
 #include "Plant.h"
 #include "Zombie.h"
 #include "Cutscene.h"
@@ -38,7 +37,6 @@
 #include "graphics/Graphics.h"
 #include "ModArt.h"
 #include "MegaDoom.h"
-#include "PvZ15Debug.h" // PvZ 1.5: in-game debug logging
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_PEA, .mImageRow = 0, .mDamage = 20 },
@@ -54,12 +52,7 @@ constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_KERNEL, .mImageRow = 0, .mDamage = 20 },
 	{ .mProjectileType = ProjectileType::PROJECTILE_COBBIG, .mImageRow = 0, .mDamage = 300 },
 	{ .mProjectileType = ProjectileType::PROJECTILE_BUTTER, .mImageRow = 0, .mDamage = 40 },
-	{ .mProjectileType = ProjectileType::PROJECTILE_ZOMBIE_PEA, .mImageRow = 0, .mDamage = 20 },
-	{ .mProjectileType = ProjectileType::PROJECTILE_GLASS_SHARD, .mImageRow = 0, .mDamage = 8 },   // PvZ 1.5
-	{ .mProjectileType = ProjectileType::PROJECTILE_BLACKBERRY, .mImageRow = 0, .mDamage = 20 },   // PvZ 1.5
-	{ .mProjectileType = ProjectileType::PROJECTILE_SUN_BOMB, .mImageRow = 0, .mDamage = 800 },    // PvZ 1.5
-	{ .mProjectileType = ProjectileType::PROJECTILE_CHAIN_BEAM, .mImageRow = 0, .mDamage = 500 },  // PvZ 1.5
-	{ .mProjectileType = ProjectileType::PROJECTILE_SPORE_STREAM, .mImageRow = 0, .mDamage = 15 }  // PvZ 1.5
+	{ .mProjectileType = ProjectileType::PROJECTILE_ZOMBIE_PEA, .mImageRow = 0, .mDamage = 20 }
 };
 
 Projectile::Projectile()
@@ -101,9 +94,6 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mAttachmentID = AttachmentID::ATTACHMENTID_NULL;
 	mCobTargetRow = 0;
 	mTargetZombieID = ZombieID::ZOMBIEID_NULL;
-	mGlass = (theProjectileType == ProjectileType::PROJECTILE_GLASS_SHARD); // PvZ 1.5
-	mLumos = false;   // PvZ 1.5
-	mChainLevel = 0;  // PvZ 1.5
 	mOnHighGround = mBoard->mGridSquareType[aGridX][theRow] == GridSquareType::GRIDSQUARE_HIGH_GROUND;
 	if (mBoard->StageHasRoof() && theX < 480)
 	{
@@ -278,12 +268,6 @@ Zombie* Projectile::FindCollisionTarget()
 			}
 
 			if (mProjectileType == ProjectileType::PROJECTILE_STAR && mProjectileAge < 25 && mVelX >= 0.0f && aZombie->mZombieType == ZombieType::ZOMBIE_DIGGER)
-			{
-				continue;
-			}
-
-			// PvZ 1.5: chain beam pierces -- skip zombies that were already hit recently
-			if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM && aZombie->mJustGotShotCounter > 0)
 			{
 				continue;
 			}
@@ -476,9 +460,7 @@ bool Projectile::IsSplashDamage(Zombie* theZombie)
 	return
 		mProjectileType == ProjectileType::PROJECTILE_MELON ||
 		mProjectileType == ProjectileType::PROJECTILE_WINTERMELON ||
-		mProjectileType == ProjectileType::PROJECTILE_FIREBALL ||
-		mProjectileType == ProjectileType::PROJECTILE_SUN_BOMB ||    // PvZ 1.5
-		mProjectileType == ProjectileType::PROJECTILE_BLACKBERRY;    // PvZ 1.5
+		mProjectileType == ProjectileType::PROJECTILE_FIREBALL;
 }
 
 unsigned int Projectile::GetDamageFlags(Zombie* theZombie)
@@ -501,12 +483,6 @@ unsigned int Projectile::GetDamageFlags(Zombie* theZombie)
 	if (mProjectileType == ProjectileType::PROJECTILE_SNOWPEA || mProjectileType == ProjectileType::PROJECTILE_WINTERMELON || mLettuce)
 	{
 		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_FREEZE), true);
-	}
-
-	// PvZ 1.5: chain beam bypasses Screen Door Zombie shields
-	if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)
-	{
-		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_BYPASSES_SHIELD), true);
 	}
 
 	return aDamageFlags;
@@ -642,8 +618,7 @@ void Projectile::UpdateLobMotion()
 		{
 			aMinCollisionZ = -35.0f;
 		}
-		else if (mProjectileType == ProjectileType::PROJECTILE_CABBAGE || mProjectileType == ProjectileType::PROJECTILE_KERNEL ||
-			mProjectileType == ProjectileType::PROJECTILE_BLACKBERRY)    // PvZ 1.5
+		else if (mProjectileType == ProjectileType::PROJECTILE_CABBAGE || mProjectileType == ProjectileType::PROJECTILE_KERNEL)
 		{
 			aMinCollisionZ = -30.0f;
 		}
@@ -944,13 +919,6 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
-	// PvZ 1.5: glass shard applies bleed (doesn't stack, refreshes duration)
-	if (mGlass && theZombie && !theZombie->IsDeadOrDying())
-	{
-		theZombie->mBleedTimer = 300;    // 6 seconds at 50 ticks/sec
-		theZombie->mBleedTickTimer = 100;
-	}
-
 	float aLastPosX = mPosX - mVelX;
 	float aLastPosY = mPosY + mPosZ - mVelY - mVelZ;
 	ParticleEffect aEffect = ParticleEffect::PARTICLE_NONE;
@@ -1046,43 +1014,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
-	// PvZ 1.5: chain beam splits to adjacent rows only when a zombie is there to hit
-	if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM && mChainLevel < 10)
-	{
-		int aGridX = mBoard->PixelToGridXKeepOnBoard((int)mPosX, (int)mPosY);
-		for (int aDelta = -1; aDelta <= 1; aDelta += 2)
-		{
-			int aChainRow = mRow + aDelta;
-			if (aChainRow >= 0 && aChainRow < MAX_GRID_SIZE_Y)
-			{
-				bool aHasTarget = false;
-				for (Zombie* aZ : mBoard->mZombies)
-				{
-					if (!aZ->mDead && aZ->mRow == aChainRow && aZ->mPosX > mPosX - 120.0f)
-					{
-						aHasTarget = true;
-						break;
-					}
-				}
-				if (!aHasTarget) continue;
-
-				int aChainY = mBoard->GridToPixelY(aGridX, aChainRow) + 20;
-				int aChainRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, aChainRow, 0);
-				Projectile* aChain = mBoard->AddProjectile((int)mPosX - 20, aChainY, aChainRenderOrder, aChainRow, ProjectileType::PROJECTILE_CHAIN_BEAM);
-				if (aChain)
-				{
-					aChain->mChainLevel = mChainLevel + 1;
-					aChain->mDamageMult = mChainLevel + 2;
-					aChain->mLumos = mLumos;
-					aChain->mDamageRangeFlags = mDamageRangeFlags;
-				}
-			}
-		}
-	}
-
-	// PvZ 1.5: chain beam pierces through every zombie in the lane; dies at the right edge
-	if (mProjectileType != ProjectileType::PROJECTILE_CHAIN_BEAM)
-		Die();
+	Die();
 }
 
 void Projectile::Update()
@@ -1101,9 +1033,7 @@ void Projectile::Update()
 		mProjectileType == ProjectileType::PROJECTILE_BUTTER ||
 		mProjectileType == ProjectileType::PROJECTILE_COBBIG ||
 		mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA ||
-		mProjectileType == ProjectileType::PROJECTILE_SPIKE ||
-		mProjectileType == ProjectileType::PROJECTILE_GLASS_SHARD ||    // PvZ 1.5
-		mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)       // PvZ 1.5
+		mProjectileType == ProjectileType::PROJECTILE_SPIKE)
 	{
 		aTime = 0;
 	}
@@ -1130,35 +1060,6 @@ void Projectile::Update()
 			AttachmentCrossFade(mAttachmentID, "FadeOut");   // the spore's puff trail fades out...
 			AttachmentDetach(mAttachmentID);
 			ConvertToFireball(aGridX);                       // ...and it flies on as a fireball
-		}
-	}
-
-	// PvZ 1.5: Lumos - glass shard or chain beam passing through a Plantern gets converted
-	if (!mDead && !mLumos && mMotionType == ProjectileMotion::MOTION_STRAIGHT &&
-		(mGlass || mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM))
-	{
-		int aGridX = mBoard->PixelToGridX(mX + 20, mY);
-		if (aGridX >= 0)
-		{
-			for (Plant* aPlant : mBoard->mPlants)
-			{
-				if (!aPlant->mDead && aPlant->mSeedType == SeedType::SEED_PLANTERN &&
-					aPlant->mPlantCol == aGridX && aPlant->mRow == mRow)
-				{
-					if (mGlass)
-					{
-						mGlass = false;
-						mLumos = true;
-						mProjectileType = ProjectileType::PROJECTILE_CHAIN_BEAM;
-					}
-					else
-					{
-						mLumos = true;
-						mDamageMult = std::max(mDamageMult, 1) * 2;
-					}
-					break;
-				}
-			}
 		}
 	}
 
@@ -1235,26 +1136,6 @@ void Projectile::Draw(Graphics* g)
 		aImage = IMAGE_REANIM_WINTERMELON_PROJECTILE;
 		aScale = 1.0f;
 		break;
-	case ProjectileType::PROJECTILE_GLASS_SHARD:    // PvZ 1.5: placeholder - small pea tinted cyan
-		aImage = IMAGE_PROJECTILEPEA;
-		aScale = 0.7f;
-		break;
-	case ProjectileType::PROJECTILE_CHAIN_BEAM:     // PvZ 1.5: placeholder - pea tinted yellow
-		aImage = IMAGE_PROJECTILEPEA;
-		aScale = 1.0f;
-		break;
-	case ProjectileType::PROJECTILE_SUN_BOMB:       // PvZ 1.5: placeholder - melon tinted orange
-		aImage = IMAGE_REANIM_MELONPULT_MELON;
-		aScale = 1.1f;
-		break;
-	case ProjectileType::PROJECTILE_BLACKBERRY:     // PvZ 1.5: placeholder - small cabbage
-		aImage = IMAGE_REANIM_CABBAGEPULT_CABBAGE;
-		aScale = 0.5f;
-		break;
-	case ProjectileType::PROJECTILE_SPORE_STREAM:   // PvZ 1.5: placeholder - puff
-		aImage = IMAGE_PUFFSHROOM_PUFF1;
-		aScale = PvzpAnimateCurveFloat(0, 30, mProjectileAge, 0.3f, 1.0f, PvzpCurves::CURVE_LINEAR);
-		break;
 	default:
 		PVZP_ASSERT(false);
 		break;
@@ -1264,16 +1145,6 @@ void Projectile::Draw(Graphics* g)
 	if (mMotionType == ProjectileMotion::MOTION_BEE_BACKWARDS)
 	{
 		aMirror = true;
-	}
-
-	// PvZ 1.5: Lunar Shroom fires puffshroom spore on land, seashroom (cyan tint) on water
-	bool aIsSeaShroom = (mProjectileType == ProjectileType::PROJECTILE_PUFF && mBoard &&
-		mBoard->mPlantRow[mRow] == PlantRowType::PLANTROW_POOL);
-	static bool sLunarLog[2] = {};
-	if (mProjectileType == ProjectileType::PROJECTILE_PUFF && !sLunarLog[(int)aIsSeaShroom])
-	{
-		PvZ15Log("[Fix5] LunarShroom: drawing %s spore (row=%d)", aIsSeaShroom ? "seashroom" : "puffshroom", mRow);
-		sLunarLog[(int)aIsSeaShroom] = true;
 	}
 
 	if (aImage)
@@ -1297,33 +1168,6 @@ void Projectile::Draw(Graphics* g)
 				aIceG.SetColor(Color(20, 80, 200));
 				aIceG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
 			}
-			else if (aIsSeaShroom)   // PvZ 1.5: seashroom puff on water lanes -- cyan tint
-			{
-				Graphics aSeaG(*g);
-				aSeaG.SetColorizeImages(true);
-				aSeaG.SetColor(Color(80, 200, 220));
-				aSeaG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
-				aSeaG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
-				aSeaG.SetColor(Color(0, 60, 150));
-				aSeaG.DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
-			}
-			else if (mProjectileType == ProjectileType::PROJECTILE_CHAIN_BEAM)  // PvZ 1.5: Bubba's solar beam art (Hyper Beam style)
-			{
-				Image* aBeamImg = ModArt_Get("solar_beam");
-				if (aBeamImg)
-				{
-					int aBW = aBeamImg->mWidth;
-					int aBH = aBeamImg->mHeight;
-					// Grow beam from plant mouth to current tip: width = distance traveled
-					// g origin is at projectile tip; plant mouth is (-traveled_distance, 0)
-					int aBeamWidth = std::max(1, (int)(mProjectileAge * mVelX));
-					Rect aSrc(0, 0, aBW, aBH);
-					Rect aDst(-aBeamWidth, (aCelHeight - aBH) / 2, aBeamWidth, aBH);
-					Graphics aBeamG(*g);
-					aBeamG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
-					aBeamG.DrawImage(aBeamImg, aDst, aSrc);
-				}
-			}
 			else
 				g->DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
 		}
@@ -1333,9 +1177,7 @@ void Projectile::Draw(Graphics* g)
 			float aOffsetY = mPosZ + mPosY + aCelHeight * 0.5f;
 			SexyTransform2D aTransform;
 			PvzpScaleRotateTransformMatrix(aTransform, aOffsetX + mBoard->mX, aOffsetY + mBoard->mY, mRotation, aScale, aScale);
-			// PvZ 1.5: seashroom puff on water lanes gets cyan tint; puffshroom on land stays white
-			Color aDrawColor = mLettuce ? Color(70, 150, 255) : (aIsSeaShroom ? Color(80, 200, 220) : Color::White);
-			PvzpBltMatrix(g, aImage, aTransform, g->mClipRect, aDrawColor, g->mDrawMode, aSrcRect);
+			PvzpBltMatrix(g, aImage, aTransform, g->mClipRect, mLettuce ? Color(70, 150, 255) : Color::White, g->mDrawMode, aSrcRect);
 			if (mLettuce)   // icy blue glow on top
 				PvzpBltMatrix(g, aImage, aTransform, g->mClipRect, Color(20, 80, 200), Graphics::DRAWMODE_ADDITIVE, aSrcRect);
 		}

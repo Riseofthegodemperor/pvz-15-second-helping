@@ -35,8 +35,6 @@
 #include "../PvzpLib/PvzpCommon.h"
 #include "graphics/Graphics.h"
 #include "Primal.h"   // PvZ 1.5
-#include "ModArt.h"   // PvZ 1.5
-#include "PvZ15Debug.h"
 
 constexpr const int SLOT_MACHINE_TIME = 400;
 constexpr const int CONVEYOR_SPEED = 4;
@@ -291,43 +289,6 @@ void SeedPacketDrawSeed(Graphics* g, float x, float y, SeedType theSeedType, See
 	else if (aSeedType == SeedType::SEED_SPIKEROCK && g->mScaleX <= 1.0f)
 	{
 		PvzpDrawImageCelScaledF(g, aImage, x, y, 12, 0, g->mScaleX, g->mScaleY);
-	}
-	else if (g->mScaleX <= 1.0f &&
-		(aSeedType == SeedType::SEED_SOLAR_PEA || aSeedType == SeedType::SEED_LUNAR_SHROOM ||
-		 aSeedType == SeedType::SEED_MIRROR_PEA || aSeedType == SeedType::SEED_BLACKBERRY_CANNON))
-	{
-		// PvZ 1.5: Bubba's plant art for the seed packet thumbnail
-		static const struct { SeedType t; const char* n; } kPktArt[] = {
-			{ SeedType::SEED_SOLAR_PEA,         "solar_pea_sm"         },
-			{ SeedType::SEED_LUNAR_SHROOM,       "lunar_shroom_sm"      },
-			{ SeedType::SEED_MIRROR_PEA,         "mirror_pea_sm"        },
-			{ SeedType::SEED_BLACKBERRY_CANNON,  "blackberry_cannon_sm" },
-		};
-		for (const auto& e : kPktArt)
-		{
-			if (aSeedType == e.t)
-			{
-				Image* aArt = ModArt_Get(e.n);
-				if (aArt)
-				{
-					// Center in the 42x58 portrait area (x+4..x+46, y+5..y+63).
-					// _sm art is generated fit-within 42x58, so this never overflows.
-					int aLeft = (int)(x + 4.0f + (42.0f - aArt->GetWidth()) * 0.5f);
-					int aTop  = (int)(y + 5.0f + (58.0f - aArt->GetHeight()) * 0.5f);
-					static bool sPktLogged[4] = {};
-					int aPI = (int)aSeedType - (int)SeedType::SEED_SOLAR_PEA;
-					if (aPI >= 0 && aPI < 4 && !sPktLogged[aPI])
-					{
-						PvZ15Log("[Fix6] SeedPacket %s: art %dx%d centered at (%d,%d) in 42x58 window", e.n, aArt->GetWidth(), aArt->GetHeight(), aLeft, aTop);
-						sPktLogged[aPI] = true;
-					}
-					Rect aSrc(0, 0, aArt->GetWidth(), aArt->GetHeight());
-					Rect aDst(aLeft, aTop, aArt->GetWidth(), aArt->GetHeight());
-					g->DrawImage(aArt, aDst, aSrc);  // preserves current colorize (gray/dark overlay)
-				}
-				break;
-			}
-		}
 	}
 	else
 	{

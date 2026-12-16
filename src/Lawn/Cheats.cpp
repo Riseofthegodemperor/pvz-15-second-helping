@@ -1027,8 +1027,7 @@ int Cheats_SkyPlantingRule(Board* theBoard, int theGridX, int theGridY, SeedType
     (void)theGridY;
     if (!Cheats_IsSkyMap() || theGridX < SKY_DECK_COLUMNS)
         return -1;
-    if (theSeedType == SeedType::SEED_SKYSHOOTER || theSeedType == SeedType::SEED_SPINAPPLE || theSeedType == SeedType::SEED_SKY_POT
-        || theSeedType == SeedType::SEED_SOLAR_PEA)        // PvZ 1.5: Solar Pea can fly
+    if (theSeedType == SeedType::SEED_SKYSHOOTER || theSeedType == SeedType::SEED_SPINAPPLE || theSeedType == SeedType::SEED_SKY_POT)
         return -1;                                           // it flies
     if (theHasPot)
         return -1;                                           // anything can sit in a Sky Pot
