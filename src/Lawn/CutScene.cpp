@@ -21,6 +21,7 @@
 
 #include "Board.h"
 #include "Cheats.h"   // PvZ 1.5
+#include "CustomMaps.h"
 #include "Plant.h"
 #include "Zombie.h"
 #include "GridItem.h"
@@ -1064,6 +1065,8 @@ void CutScene::AddFlowerPots()
 	{
 		aPotColumns = 3;
 	}
+	if (CustomMaps_IsPlaying())
+		aPotColumns = 0;   // PvZ 1.5: a custom map has its own pots
 
 	for (int x = 0; x < aPotColumns; x++)
 	{

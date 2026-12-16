@@ -32,7 +32,8 @@
 #include "Zombie.h"
 #include "DinoMarsh.h"
 #include "Primal.h"   // PvZ 1.5
-#include "SandboxTiles.h"   // PvZ 1.5: Sandbox tiles
+#include "SandboxTiles.h"
+#include "CustomMaps.h"   // PvZ 1.5: Sandbox tiles
 #include "Cutscene.h"
 #include "GridItem.h"
 #include "Challenge.h"
@@ -867,7 +868,7 @@ void Board::LoadBackgroundImages()
 	}
 
 	// PvZ 1.5: Sandbox tiles borrow the bare dirt, fog clouds and roof shingles of other lawns
-	if (Cheats_IsSandbox())
+	if (Cheats_IsSandbox() || CustomMaps_IsPlaying())
 	{
 		for (const char* aName : { "DelayLoad_Background1", "DelayLoad_Background2", "DelayLoad_BackgroundUnsodded", "DelayLoad_Background4",
 			"DelayLoad_Background5", "DelayLoad_Background6" })   // (2 and 6: the night lawn and the Moon roof, for night tiles)
@@ -1236,6 +1237,7 @@ void Board::InitZombieWaves()
 	Cheats_SkyPickZombies(this);   // Sky City's own zombies
 	PickZombieWaves();
 	PVZP_ASSERT(IsZombieWaveDistributionOk());
+	CustomMaps_OverrideWaves(this);   // PvZ 1.5: a custom map's own waves
 
 	mCurrentWave = 0;
 	mTotalSpawnedWaves = 0;
@@ -1568,6 +1570,7 @@ void Board::InitLevel()
 		mFogOffset = 1065 - LeftFogColumn() * 80;
 	}
 	mChallenge->InitLevel();
+	CustomMaps_OnInitLevel(this);   // PvZ 1.5: a custom map's tiles, plants and starting sun
 }
 
 Reanimation* Board::CreateRakeReanim(float theRakeX, float theRakeY, int theRenderOrder)
@@ -1633,8 +1636,8 @@ void Board::PlaceRake()
 
 void Board::InitLawnMowers()
 {
-	if (Cheats_IsChallenge())
-		return;  // no lawnmowers in challenges
+	if (Cheats_IsChallenge() && (!CustomMaps_IsPlaying() || CustomMaps_NoMowers()))
+		return;  // no lawnmowers in challenges (PvZ 1.5: a custom map can have them)
 	GameMode aGameMode = mApp->mGameMode;
 	// levels that never have lawn mowers
 	if (aGameMode == GameMode::GAMEMODE_CHALLENGE_BEGHOULED || aGameMode == GameMode::GAMEMODE_CHALLENGE_BEGHOULED_TWIST ||
@@ -2179,6 +2182,7 @@ Plant* Board::AddPlant(int theGridX, int theGridY, SeedType theSeedType, SeedTyp
 
 	PlantFood_OnPlantAdded(this, aPlant, theSeedType, theImitaterType);
 	Cheats_OnPlantAdded(this, aPlant);
+	SandboxTiles_OnPlantAdded(this, aPlant);   // PvZ 1.5: Wet Sand crumbles
 	Family_OnPlantAdded(this, aPlant);
 	Cheats_MirrorPlant(this, theSeedType, theImitaterType, theGridY);
 	return aPlant;
@@ -5097,21 +5101,21 @@ void Board::UpdateGameObjects()
 {
 	for (Plant* aPlant : mPlants)
 	{
-		if (aPlant->mDead)
+		if (aPlant->mDead || CustomMaps_EditorFrozen(aPlant))   // PvZ 1.5: the Map Editor keeps things still
 			continue;
 		aPlant->Update();
 	}
 
 	for (Zombie* aZombie : mZombies)
 	{
-		if (aZombie->mDead)
+		if (aZombie->mDead || CustomMaps_EditorFrozen(aZombie))
 			continue;
 		aZombie->Update();
 	}
 
 	for (Projectile* aProjectile : mProjectiles)
 	{
-		if (aProjectile->mDead)
+		if (aProjectile->mDead || CustomMaps_EditorFrozen(aProjectile))
 			continue;
 		aProjectile->Update();
 	}
@@ -5328,6 +5332,7 @@ bool Board::HasLevelAwardDropped()
 void Board::UpdateSunSpawning()
 {
 	if (StageIsNight() ||
+		CustomMaps_NoSkySun() ||   // PvZ 1.5
 		HasLevelAwardDropped() ||
 		mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RAINING_SEEDS ||
 		mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ICE ||
@@ -7858,6 +7863,11 @@ void Board::MouseWheel(int theDelta)
 
 void Board::KeyDown(KeyCode theKey)
 {
+	if (CustomMaps_PanelOpen())
+	{
+		Cheats_BoardKeyDown(this, theKey);   // PvZ 1.5: typing a map name shouldn't set off a cheat code
+		return;
+	}
 	DoTypingCheck(theKey);
 	if (Cheats_BoardKeyDown(this, theKey))
 		return;
@@ -7904,6 +7914,8 @@ static void PvzpCrash()
 
 void Board::KeyChar(char theChar)
 {
+	if (CustomMaps_KeyChar(this, theChar))
+		return;   // PvZ 1.5: typing a custom map's name
 	if (!mApp->mDebugKeysEnabled)
 		return;
 
@@ -8780,6 +8792,7 @@ void Board::ProcessDeleteQueue()
 bool Board::HasConveyorBeltSeedBank()
 {
 	return
+		CustomMaps_HasConveyor() ||   // PvZ 1.5
 		mApp->IsFinalBossLevel() ||
 		mApp->IsMiniBossLevel() ||
 		mApp->IsShovelLevel() ||
@@ -8796,6 +8809,8 @@ int Board::GetNumSeedsInBank()
 {
 	if (Cheats_IsSandbox())
 		return 10;
+	if (int aSlots = CustomMaps_SeedSlots())
+		return aSlots;   // PvZ 1.5: a custom map's seed slots
 	if (int aOverride = Cheats_SeedBankSizeOverride(this))
 		return aOverride;   // Good Choice challenge
 	if (mApp->IsScaryPotterLevel())

@@ -29,6 +29,7 @@
 #include "ZenGarden.h"
 #include "LawnMower.h"
 #include "Challenge.h"
+#include "CustomMaps.h"
 #include "SeedPacket.h"
 #include "Projectile.h"
 #include "../LawnApp.h"
@@ -1407,7 +1408,9 @@ void Challenge::UpdateConveyorBelt()
 
 	PvzpWeightedArray aSeedPickArray[20];
 	int aSeedPickCount = 0;
-	if (mBoard->mLevel == 10)
+	if (int aCustomCount = CustomMaps_ConveyorSeeds(aSeedPickArray, 20))
+		aSeedPickCount = aCustomCount;   // PvZ 1.5: a custom map's belt
+	else if (mBoard->mLevel == 10)
 	{
 		aSeedPickCount = 7;
 		aSeedPickArray[0].mItem = SEED_PEASHOOTER;

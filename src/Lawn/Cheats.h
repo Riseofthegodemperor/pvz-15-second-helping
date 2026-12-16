@@ -54,6 +54,7 @@ enum CheatsChallenge
     CHALLENGE_SKY_STORM,       // Extra Levels: a sky world, gChallenge.mExtraLevel picks which
     CHALLENGE_DINO_MARSH,      // PvZ 1.5: Danny's marsh map, dinosaurs help the zombies (DinoMarsh.cpp)
     CHALLENGE_GREAT_WALL,      // PvZ 1.5: the Great Wall Extra Levels (flat stone, pots everywhere), gChallenge.mExtraLevel picks which
+    CHALLENGE_CUSTOM_MAP,      // PvZ 1.5: a map from the Map Editor, played from the MAP PLAYER (CustomMaps.cpp)
     NUM_CHALLENGES
 };
 bool                    Cheats_IsChallenge();
@@ -101,6 +102,7 @@ void                    Cheats_RequestSandbox(LawnApp* theApp);
 void                    Cheats_UpdateApp(LawnApp* theApp);
 int                     Cheats_GameSpeed(LawnApp* theApp);   // PvZ 1.5 speed button: game updates per frame
 void                    Cheats_LeaveSandbox(LawnApp* theApp);
+void                    Cheats_EditorChangeLawn(LawnApp* theApp, int theDir);   // PvZ 1.5: the Map Editor's lawn, rebuilt next frame
 
 // ---- Sandbox: board ------------------------------------------------------------------
 void                    Cheats_PickBackground(Board* theBoard);

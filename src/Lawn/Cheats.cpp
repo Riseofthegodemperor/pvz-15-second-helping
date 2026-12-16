@@ -1,6 +1,7 @@
 #include "Board.h"
 #include "ModArt.h"
 #include "SandboxTiles.h"   // PvZ 1.5: the Sandbox TILES tab
+#include "CustomMaps.h"     // PvZ 1.5: the Map Editor and Map Player
 #include <vector>
 #include "Plant.h"
 #include "Zombie.h"
@@ -439,6 +440,7 @@ static const char* ChallengeName(int theType)
     case CHALLENGE_SKY_STORM:       return "Extra Level";
     case CHALLENGE_DINO_MARSH:      return "Dino Marsh";
     case CHALLENGE_GREAT_WALL:      return "Great Wall";
+    case CHALLENGE_CUSTOM_MAP:      return "Custom Map";
     default:                        return "";
     }
 }
@@ -735,7 +737,9 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
         return false;
 
     std::string aMessage;
-    if (gChallenge.mWorld == CHALLENGE_SKY_STORM && gChallenge.mType != CHALLENGE_SKY_STORM)
+    if (gChallenge.mType == CHALLENGE_CUSTOM_MAP)
+        aMessage = std::format("You beat {}!", CustomMaps_PlayMap().mName);   // PvZ 1.5
+    else if (gChallenge.mWorld == CHALLENGE_SKY_STORM && gChallenge.mType != CHALLENGE_SKY_STORM)
     {
         int aLevel = std::clamp(gChallenge.mExtraLevel, 1, NUM_EXTRA_LEVELS);   // PvZ 1.5: a challenge on an Extra Level
         aMessage = std::format("You beat {} on Sky {}: {}!", ChallengeName(gChallenge.mType), aLevel, gExtraLevels[aLevel - 1].mName);
@@ -858,7 +862,7 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
         aMessage = std::format("You beat {} on level {}-{}!", ChallengeName(gChallenge.mType), (gChallenge.mLevel - 1) / 10 + 1, (gChallenge.mLevel - 1) % 10 + 1);
     theApp->KillBoard();          // challenge still active, so the real Adventure save is left alone
     theApp->ShowGameSelector();   // leaves the challenge
-    theApp->DoDialog(20102, true, "CHALLENGE COMPLETE!", aMessage, "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
+    theApp->DoDialog(20102, true, gChallenge.mType == CHALLENGE_CUSTOM_MAP ? "MAP COMPLETE!" : "CHALLENGE COMPLETE!", aMessage, "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
     return true;
 }
 
@@ -871,11 +875,14 @@ void Cheats_LeaveChallenge(LawnApp* theApp)
     gChallenge.mWorld = CHALLENGE_NONE;
     ResetChallengeBoardState();   // no health bars or ship left over for the next game
     DinoMarsh_Reset();
+    CustomMaps_SetPlaying(false);   // PvZ 1.5
 }
 
 void Cheats_DecorateLevelName(std::string& theLevelName)
 {
-    if (Cheats_GreatWallLevel() > 0 && gChallenge.mType != CHALLENGE_GREAT_WALL)
+    if (gChallenge.mType == CHALLENGE_CUSTOM_MAP)
+        theLevelName = CustomMaps_PlayMap().mName;   // PvZ 1.5
+    else if (Cheats_GreatWallLevel() > 0 && gChallenge.mType != CHALLENGE_GREAT_WALL)
         theLevelName = std::format("{} - Great Wall {}", ChallengeName(gChallenge.mType), Cheats_GreatWallLevel());   // PvZ 1.5
     else if (Cheats_GreatWallLevel() > 0)
         theLevelName = std::format("Great Wall {}: {}", Cheats_GreatWallLevel(), kGreatWallNames[Cheats_GreatWallLevel() - 1]);
@@ -1618,18 +1625,43 @@ static void DrawRebellionBars(Board* theBoard, Graphics* g)
 
 static const Rect kArrowRect(24, 252, 176, 46);
 
+static void RequestMapEditor(LawnApp* theApp, const CustomMap& theMap);   // PvZ 1.5: Custom Maps
+static bool PlayCustomMap(LawnApp* theApp, const std::string& theName);
+
 class MoreMenuWidget : public Widget
 {
 public:
-    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC, PAGE_GREAT_WALL };
-    // Extra Levels has three tabs: the Sky levels (PAGE_EXTRA), Jurassic Marsh (PAGE_JURASSIC) and the Great Wall
+    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC, PAGE_GREAT_WALL, PAGE_CUSTOM, PAGE_MAP_EDIT, PAGE_MAP_PLAY };
+    // PvZ 1.5: Custom Maps. PAGE_CUSTOM picks MAP EDITOR or MAP PLAYER, then a list of the saved maps
+    static bool IsMapListPage(int thePage) { return thePage == PAGE_MAP_EDIT || thePage == PAGE_MAP_PLAY; }
+    static Rect CustomButton(int i) { return Rect(250, 175 + i * 120, 300, 70); }
+    static constexpr int kMapRows = 6;
+    static Rect MapRow(int i) { return Rect(170, 160 + i * 48, 400, 42); }
+    static Rect MapDelete(int i) { return Rect(576, 160 + i * 48, 56, 42); }
+    static Rect NewMapRect() { return Rect(250, 104, 300, 46); }
+    static Rect MapPrevRect() { return Rect(162, 116, 48, 30); }
+    static Rect MapNextRect() { return Rect(590, 116, 48, 30); }
+    std::vector<std::string> mMaps;
+    int         mMapScroll = 0;
+    int FirstMapRowY() const { return mPage == PAGE_MAP_EDIT ? 1 : 0; }   // the editor's list starts below NEW MAP
+    Rect ListRow(int i) const { return MapRow(i + FirstMapRowY()); }
+    Rect ListDelete(int i) const { return MapDelete(i + FirstMapRowY()); }
+    int ListRows() const { return kMapRows - FirstMapRowY(); }
+    void OpenMapList(int thePage)
+    {
+        mPage = thePage;
+        mMaps = CustomMaps_List();
+        mMapScroll = 0;
+    }    // Extra Levels has three tabs: the Sky levels (PAGE_EXTRA), Jurassic Marsh (PAGE_JURASSIC) and the Great Wall
     static Rect ExtraTabRect(int i) { return Rect(146 + i * 172, 106, 168, 38); }
     static bool IsExtraPage(int thePage) { return thePage == PAGE_EXTRA || thePage == PAGE_JURASSIC || thePage == PAGE_GREAT_WALL; }
     static int TabPage(int i) { return i == 0 ? PAGE_EXTRA : i == 1 ? PAGE_JURASSIC : PAGE_GREAT_WALL; }
     int FirstOpenTab() const { for (int i = 0; i < 3; i++) if (ExtraTabOpen(i)) return i; return 0; }
     static constexpr int kNumExtraLevels = 5;
     static Rect ExtraLevelButton(int i) { return Rect(170, 158 + i * 60, 460, 54); }
-    int NumMainButtons() const { return SkyCityBeaten(mApp) || DinoMarshBeaten(mApp) || Cheats_GreatWallOpen(mApp) ? 3 : 2; }
+    bool HasExtraButton() const { return SkyCityBeaten(mApp) || DinoMarshBeaten(mApp) || Cheats_GreatWallOpen(mApp); }
+    int NumMainButtons() const { return HasExtraButton() ? 4 : 3; }
+    int MainKind(int i) const { return !HasExtraButton() && i >= 2 ? i + 1 : i; }   // 0 Sandbox, 1 Challenges, 2 Extra Levels, 3 Custom Maps
     bool ExtraTabOpen(int i) const { return i == 0 ? SkyCityBeaten(mApp) : i == 1 ? DinoMarshBeaten(mApp) : Cheats_GreatWallOpen(mApp); }
     static Rect JurassicLevelButton(int i) { return Rect(150, 150 + i * 56, 500, 52); }
 
@@ -1645,9 +1677,9 @@ public:
     static Rect BackRect()       { return Rect(300, 462, 200, 48); }
     Rect MainButton(int i) const
     {
-        if (NumMainButtons() == 3)
-            return Rect(250, 160 + i * 96, 300, 66);
-        return Rect(250, 175 + i * 120, 300, 70);
+        if (NumMainButtons() == 4)
+            return Rect(250, 158 + i * 74, 300, 52);
+        return Rect(250, 160 + i * 96, 300, 66);
     }
     static Rect ChallengeButton(int i) { return Rect(144 + (i % 3) * 172, 152 + (i / 3) * 98, 166, 92); }
     static constexpr int kNumChallenges = CHALLENGE_SKY_CITY + 1;   // the cards (Extra Levels have their own page), Dino Marsh last
@@ -1814,14 +1846,71 @@ public:
         if (mPage == PAGE_MAIN)
         {
             PvzpDrawString(g, "MORE", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
-            const char* aNames[3] = { "SANDBOX", "CHALLENGES", "EXTRA LEVELS" };
-            const char* aInfo[3] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Sky City, Jurassic Marsh and Great Wall" };
+            const char* aNames[4] = { "SANDBOX", "CHALLENGES", "EXTRA LEVELS", "CUSTOM MAPS" };
+            const char* aInfo[4] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Sky City, Jurassic Marsh and Great Wall",
+                "Make your own levels and play them" };
             for (int i = 0; i < NumMainButtons(); i++)
             {
                 Rect aRect = MainButton(i);
+                int aKind = MainKind(i);
                 DrawWoodButton(g, aRect, Over(aRect));
-                PvzpDrawString(g, aNames[i], aRect.mX + aRect.mWidth / 2, aRect.mY + 44, FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
-                PvzpDrawString(g, aInfo[i], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + (NumMainButtons() == 3 ? 18 : 22), FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
+                PvzpDrawString(g, aNames[aKind], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight / 2 + 11, FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
+                PvzpDrawString(g, aInfo[aKind], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + 15, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
+            }
+        }
+        if (mPage == PAGE_CUSTOM)
+        {
+            PvzpDrawString(g, "CUSTOM MAPS", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
+            const char* aNames[2] = { "MAP EDITOR", "MAP PLAYER" };
+            const char* aInfo[2] = { "Build a level: lawn, plants, zombies, waves", "Play any map you made" };
+            for (int i = 0; i < 2; i++)
+            {
+                Rect aRect = CustomButton(i);
+                DrawWoodButton(g, aRect, Over(aRect));
+                PvzpDrawString(g, aNames[i], aRect.mX + aRect.mWidth / 2, aRect.mY + 46, FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
+                PvzpDrawString(g, aInfo[i], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + 22, FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
+            }
+        }
+        if (IsMapListPage(mPage))
+        {
+            bool aEdit = mPage == PAGE_MAP_EDIT;
+            if (aEdit)
+            {
+                Rect aNew = NewMapRect();
+                DrawWoodButton(g, aNew, Over(aNew));
+                PvzpDrawString(g, "+ NEW MAP", aNew.mX + aNew.mWidth / 2, aNew.mY + 32, FONT_HOUSEOFTERROR20, aCream, DS_ALIGN_CENTER);
+            }
+            else
+                PvzpDrawString(g, "MAP PLAYER", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
+            int aCount = static_cast<int>(mMaps.size());
+            if (aCount == 0)
+                PvzpDrawString(g, aEdit ? "No maps yet. Click NEW MAP to make one!" : "No maps yet. Make one in the MAP EDITOR.", 400, aEdit ? 200 : 250,
+                    FONT_BRIANNETOD16, Color(200, 230, 180), DS_ALIGN_CENTER);
+            for (int i = 0; i < ListRows(); i++)
+            {
+                int aIndex = mMapScroll + i;
+                if (aIndex >= aCount)
+                    break;
+                Rect aRow = ListRow(i);
+                DrawWoodButton(g, aRow, Over(aRow));
+                PvzpDrawString(g, mMaps[aIndex], aRow.mX + 16, aRow.mY + 28, FONT_HOUSEOFTERROR20, aCream, DS_ALIGN_LEFT);
+                PvzpDrawString(g, aEdit ? "EDIT" : "PLAY", aRow.mX + aRow.mWidth - 14, aRow.mY + 27, FONT_BRIANNETOD16, aGold, DS_ALIGN_RIGHT);
+                if (aEdit)
+                {
+                    Rect aDel = ListDelete(i);
+                    DrawWoodButton(g, aDel, Over(aDel));
+                    PvzpDrawString(g, "X", aDel.mX + aDel.mWidth / 2, aDel.mY + 30, FONT_HOUSEOFTERROR20, Color(255, 120, 100), DS_ALIGN_CENTER);
+                }
+            }
+            if (mMapScroll > 0)
+            {
+                DrawWoodButton(g, MapPrevRect(), Over(MapPrevRect()));
+                PvzpDrawString(g, "<", MapPrevRect().mX + 24, MapPrevRect().mY + 22, FONT_HOUSEOFTERROR20, aCream, DS_ALIGN_CENTER);
+            }
+            if (mMapScroll + ListRows() < aCount)
+            {
+                DrawWoodButton(g, MapNextRect(), Over(MapNextRect()));
+                PvzpDrawString(g, ">", MapNextRect().mX + 24, MapNextRect().mY + 22, FONT_HOUSEOFTERROR20, aCream, DS_ALIGN_CENTER);
             }
         }
         if (IsExtraPage(mPage))
@@ -1851,7 +1940,7 @@ public:
             {
             }
         }
-        if (mPage == PAGE_MAIN)
+        if (mPage == PAGE_MAIN || mPage == PAGE_CUSTOM || IsMapListPage(mPage))
         {
         }
         else if (mPage == PAGE_GREAT_WALL)
@@ -2042,7 +2131,7 @@ public:
             Cheats_CloseMoreMenu(mApp);
         else
         {
-            mPage = mPage == PAGE_LEVELS ? PAGE_CHALLENGES : PAGE_MAIN;
+            mPage = mPage == PAGE_LEVELS ? PAGE_CHALLENGES : IsMapListPage(mPage) ? PAGE_CUSTOM : PAGE_MAIN;
             MarkDirty();
         }
     }
@@ -2062,21 +2151,114 @@ public:
 
         if (mPage == PAGE_MAIN)
         {
-            if (MainButton(0).Contains(x, y))
+            int aKind = -1;
+            for (int i = 0; i < NumMainButtons(); i++)
+                if (MainButton(i).Contains(x, y))
+                    aKind = MainKind(i);
+            if (aKind == 0)
             {
                 mApp->PlaySample(SOUND_GRAVEBUTTON);
                 Cheats_RequestSandbox(mApp);
                 Cheats_CloseMoreMenu(mApp);
             }
-            else if (MainButton(1).Contains(x, y))
+            else if (aKind == 1)
             {
                 mApp->PlaySample(SOUND_TAP);
                 mPage = PAGE_CHALLENGES;
             }
-            else if (NumMainButtons() == 3 && MainButton(2).Contains(x, y))
+            else if (aKind == 2)
             {
                 mApp->PlaySample(SOUND_TAP);
                 mPage = TabPage(FirstOpenTab());
+            }
+            else if (aKind == 3)
+            {
+                mApp->PlaySample(SOUND_TAP);
+                mPage = PAGE_CUSTOM;
+            }
+        }
+        else if (mPage == PAGE_CUSTOM)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (!CustomButton(i).Contains(x, y))
+                    continue;
+                mApp->PlaySample(SOUND_TAP);
+                OpenMapList(i == 0 ? PAGE_MAP_EDIT : PAGE_MAP_PLAY);
+            }
+        }
+        else if (IsMapListPage(mPage))
+        {
+            bool aEdit = mPage == PAGE_MAP_EDIT;
+            int aCount = static_cast<int>(mMaps.size());
+            if (aEdit && NewMapRect().Contains(x, y))
+            {
+                mApp->PlaySample(SOUND_GRAVEBUTTON);
+                CustomMap aMap = CustomMaps_NewMap();
+                // a name not taken yet
+                for (int n = 1; n < 1000; n++)
+                {
+                    std::string aName = n == 1 ? "My Map" : std::format("My Map {}", n);
+                    if (std::find(mMaps.begin(), mMaps.end(), aName) == mMaps.end())
+                    {
+                        aMap.mName = aName;
+                        break;
+                    }
+                }
+                RequestMapEditor(mApp, aMap);
+                Cheats_CloseMoreMenu(mApp);
+                return;
+            }
+            if (mMapScroll > 0 && MapPrevRect().Contains(x, y))
+            {
+                mApp->PlaySample(SOUND_TAP);
+                mMapScroll = std::max(0, mMapScroll - ListRows());
+            }
+            else if (mMapScroll + ListRows() < aCount && MapNextRect().Contains(x, y))
+            {
+                mApp->PlaySample(SOUND_TAP);
+                mMapScroll += ListRows();
+            }
+            for (int i = 0; i < ListRows(); i++)
+            {
+                int aIndex = mMapScroll + i;
+                if (aIndex >= aCount)
+                    break;
+                std::string aName = mMaps[aIndex];
+                if (aEdit && ListDelete(i).Contains(x, y))
+                {
+                    if (mApp->LawnMessageBox(20104, "DELETE MAP?", std::format("Delete \"{}\" for good? This can't be undone.", aName).c_str(), "Delete", "Cancel", 2) != 1000)
+                        return;
+                    CustomMaps_Delete(aName);
+                    mApp->PlaySample(SOUND_TAP);
+                    OpenMapList(PAGE_MAP_EDIT);
+                    MarkDirty();
+                    return;
+                }
+                if (!ListRow(i).Contains(x, y))
+                    continue;
+                if (aEdit)
+                {
+                    CustomMap aMap;
+                    if (!CustomMaps_Load(aName, aMap))
+                    {
+                        mApp->PlaySample(SOUND_BUZZER);
+                        return;
+                    }
+                    mApp->PlaySample(SOUND_GRAVEBUTTON);
+                    RequestMapEditor(mApp, aMap);
+                }
+                else
+                {
+                    if (!PlayCustomMap(mApp, aName))
+                    {
+                        mApp->PlaySample(SOUND_BUZZER);
+                        return;
+                    }
+                    mApp->PlaySample(SOUND_GRAVEBUTTON);
+                }
+                Cheats_CloseMoreMenu(mApp);
+                return;
             }
         }
         else if (IsExtraPage(mPage) && (ExtraTabRect(0).Contains(x, y) || ExtraTabRect(1).Contains(x, y) || ExtraTabRect(2).Contains(x, y)))
@@ -2241,7 +2423,7 @@ void Cheats_CloseMoreMenu(LawnApp* theApp)
 
 static bool PvpActive()
 {
-    return Cheats_IsSandbox() || gChallenge.mType == CHALLENGE_REBELLION;
+    return Cheats_IsSandbox() || gChallenge.mType == CHALLENGE_REBELLION || CustomMaps_IsPlaying();   // PvZ 1.5: hypnotized plants on a custom map
 }
 
 static bool CanShowMenuArrow(LawnApp* theApp)
@@ -2606,7 +2788,8 @@ static bool SandboxMapOpen(LawnApp* theApp, int theMap)
 
 static bool SandboxOnGreatWall()
 {
-    return gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_GREAT_WALL_MAP;
+    return (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_GREAT_WALL_MAP) ||
+        (CustomMaps_IsPlaying() && CustomMaps_PlayingLawn() == SANDBOX_GREAT_WALL_MAP);   // PvZ 1.5: a custom map on the Wall
 }
 
 static int NextSandboxMap(LawnApp* theApp, int theMap)
@@ -2622,12 +2805,14 @@ static int NextSandboxMap(LawnApp* theApp, int theMap)
 
 bool Cheats_IsMarshMap()
 {
-    return Cheats_IsDinoMarsh() || (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_MARSH_MAP);
+    return Cheats_IsDinoMarsh() || (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_MARSH_MAP) ||
+        (CustomMaps_IsPlaying() && CustomMaps_PlayingLawn() == SANDBOX_MARSH_MAP);
 }
 
 bool Cheats_IsSkyMap()
 {
-    return Cheats_IsSkyCity() || (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_SKY_MAP);
+    return Cheats_IsSkyCity() || (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_SKY_MAP) ||
+        (CustomMaps_IsPlaying() && CustomMaps_PlayingLawn() == SANDBOX_SKY_MAP);
 }
 
 bool Cheats_IsSandbox()
@@ -2641,6 +2826,51 @@ void Cheats_RequestSandbox(LawnApp* theApp)
     gSandbox.mPendingStart = true;
     gSandbox.mMap = 0;
     gSandbox.mHeldZombie = -1;
+    CustomMaps_SetEditor(false);
+}
+
+// PvZ 1.5: the Map Editor is the Sandbox on the map's lawn, with the map put on it
+static void RequestMapEditor(LawnApp* theApp, const CustomMap& theMap)
+{
+    (void)theApp;
+    CustomMaps_EditMap() = theMap;
+    CustomMaps_SetEditor(true);
+    gSandbox.mPendingStart = true;
+    gSandbox.mMap = theMap.mLawn;
+    gSandbox.mHeldZombie = -1;
+}
+
+static int PrevSandboxMap(LawnApp* theApp, int theMap)
+{
+    for (int i = 1; i <= SANDBOX_NUM_MAPS; i++)
+    {
+        int aMap = (theMap - i + SANDBOX_NUM_MAPS * 2) % SANDBOX_NUM_MAPS;
+        if (SandboxMapOpen(theApp, aMap))
+            return aMap;
+    }
+    return 0;
+}
+
+void Cheats_EditorChangeLawn(LawnApp* theApp, int theDir)
+{
+    CustomMap& aMap = CustomMaps_EditMap();
+    aMap.mLawn = theDir < 0 ? PrevSandboxMap(theApp, aMap.mLawn) : NextSandboxMap(theApp, aMap.mLawn);
+    gSandbox.mMap = aMap.mLawn;
+    gSandbox.mPendingStart = true;   // rebuilt next frame, then the map goes back on
+}
+
+static bool PlayCustomMap(LawnApp* theApp, const std::string& theName)
+{
+    CustomMap aMap;
+    if (!CustomMaps_Load(theName, aMap))
+        return false;
+    if (!SandboxMapOpen(theApp, aMap.mLawn))
+        aMap.mLawn = 0;   // a lawn this save hasn't opened yet: play it on Day
+    CustomMaps_PlayMap() = aMap;
+    CustomMaps_SetPlaying(true);
+    gChallenge.mPendingType = CHALLENGE_CUSTOM_MAP;
+    gChallenge.mPendingLevel = CustomMaps_LevelForLawn(aMap.mLawn);
+    return true;
 }
 
 static int PlantScrollMax(Board* theBoard)
@@ -2692,6 +2922,12 @@ static void StartSandbox(LawnApp* theApp)
     aBoard->mSunMoney = 9990;
 
     theApp->StartPlaying();
+
+    if (CustomMaps_EditorActive())   // PvZ 1.5: the Map Editor puts the map on the lawn
+    {
+        CustomMaps_ApplyLawn(aBoard, CustomMaps_EditMap());
+        CustomMaps_ApplyZombies(aBoard, CustomMaps_EditMap());
+    }
 }
 
 void Cheats_UpdateApp(LawnApp* theApp)
@@ -2733,6 +2969,7 @@ void Cheats_LeaveSandbox(LawnApp* theApp)
     gBalls.clear();
     gVans.clear();
     SandboxTiles_Reset();   // PvZ 1.5
+    CustomMaps_SetEditor(false);
     theApp->mEasyPlantingCheat = gSandbox.mPrevEasyPlanting;
 }
 
@@ -2740,6 +2977,8 @@ void Cheats_PickBackground(Board* theBoard)
 {
     if (gSandbox.mActive)
         theBoard->mBackground = gSandboxMaps[gSandbox.mMap % SANDBOX_NUM_MAPS];
+    else if (CustomMaps_IsPlaying())
+        theBoard->mBackground = gSandboxMaps[CustomMaps_PlayingLawn() % SANDBOX_NUM_MAPS];   // PvZ 1.5: a custom map's lawn
     else if (Cheats_IsDinoMarsh())
         theBoard->mBackground = BackgroundType::BACKGROUND_1_DAY;   // a plain 5-lane lawn under the marsh picture
 }
@@ -2748,16 +2987,22 @@ void Cheats_UpdateBoard(Board* theBoard)
 {
     if (gChallenge.mType != CHALLENGE_NONE)
         UpdateChallengeBoard(theBoard);
+    if (CustomMaps_IsPlaying())
+    {
+        SandboxTiles_Update(theBoard);       // PvZ 1.5: a custom map's tiles
+        CustomMaps_UpdatePlaying(theBoard);  // and its zombies
+    }
     if (!gSandbox.mActive)
         return;
 
     DinoMarsh_Update(theBoard);   // PvZ 1.5: dinosaurs placed from the Hazards tab
     SandboxTiles_Update(theBoard);   // PvZ 1.5: fog, mining zones
+    CustomMaps_UpdateEditor(theBoard);
     {
         // PvZ 1.5: holding a tile and dragging with the left button paints every tile passed over
         WidgetManager* aWM = theBoard->mApp->mWidgetManager.get();
         int aMouseX = aWM->mLastMouseX - theBoard->mX, aMouseY = aWM->mLastMouseY - theBoard->mY;
-        if (IsTileObject(gSandbox.mHeldZombie) && (aWM->mDownButtons & 1) && aMouseY >= 90 && aMouseY < BAR_Y - 4 &&
+        if (IsTileObject(gSandbox.mHeldZombie) && (aWM->mDownButtons & 1) && aMouseY >= 90 && aMouseY < BAR_Y - 4 && !CustomMaps_PanelOpen() &&
             gSandbox.mStatusMenuOpen == MENU_NONE)
         {
             int aCol = theBoard->PixelToGridX(aMouseX, aMouseY), aRow = theBoard->PixelToGridY(aMouseX, aMouseY);
@@ -3154,6 +3399,7 @@ static bool CanChangeSpeed(Board* theBoard)
 {
     LawnApp* aApp = theBoard->mApp;
     return aApp->mBoard == theBoard && aApp->mGameScene == GameScenes::SCENE_PLAYING && aApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
+        !CustomMaps_EditorActive() &&   // PvZ 1.5: the WAVES button sits there
         aApp->mGameMode != GameMode::GAMEMODE_TREE_OF_WISDOM;
 }
 
@@ -3517,7 +3763,15 @@ static std::string SpawnNote(bool thePlant = false)
     return aNote;
 }
 
+static void DrawBoardInner(Board* theBoard, Graphics* g);
 void Cheats_DrawBoard(Board* theBoard, Graphics* g)
+{
+    DrawBoardInner(theBoard, g);
+    SandboxTiles_DrawOverlay(theBoard, g);   // PvZ 1.5: the Endangered warning
+    CustomMaps_DrawEditor(theBoard, g);      // and the Map Editor's buttons and panels
+}
+
+static void DrawBoardInner(Board* theBoard, Graphics* g)
 {
     ModArt_DrawProblems(g);   // PvZ 1.5: if any of Bubba's pictures failed to load, say which
     SkyCity_DrawBossOverlay(theBoard, g);   // the dragon's lightning and health bar (only if it's here)
@@ -3678,9 +3932,10 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
     }
 
     // Label
-    PvzpDrawString(&aG, "SANDBOX", 752, BAR_Y + 18, FONT_BRIANNETOD12, Color(255, 236, 90), DS_ALIGN_CENTER);
+    bool aEditor = CustomMaps_EditorActive();   // PvZ 1.5
+    PvzpDrawString(&aG, aEditor ? "MAP EDITOR" : "SANDBOX", 752, BAR_Y + 18, FONT_BRIANNETOD12, Color(255, 236, 90), DS_ALIGN_CENTER);
     PvzpDrawString(&aG, gSandboxMapNames[gSandbox.mMap % SANDBOX_NUM_MAPS], 752, BAR_Y + 32, FONT_BRIANNETOD12, Color(255, 255, 255), DS_ALIGN_CENTER);
-    PvzpDrawString(&aG, "Shift+F5", 752, BAR_Y + 45, FONT_BRIANNETOD12, Color(180, 180, 180), DS_ALIGN_CENTER);
+    PvzpDrawString(&aG, aEditor ? "SETTINGS: lawn" : "Shift+F5", 752, BAR_Y + 45, FONT_BRIANNETOD12, Color(180, 180, 180), DS_ALIGN_CENTER);
 
     // Modifier menu pops up above its button
     if (gSandbox.mStatusMenuOpen != MENU_NONE)
@@ -3918,6 +4173,8 @@ static void ApplySpawnToggles(Zombie* theZombie)
 
 bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
 {
+    if (CustomMaps_EditorMouseDown(theBoard, x, y, theClickCount))
+        return true;   // PvZ 1.5: the Map Editor's buttons and panels
     if (theClickCount > 0 && ClickSpeedButton(theBoard, x, y))
         return true;
     if (!gSandbox.mActive)
@@ -4172,6 +4429,8 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
 
 void Cheats_BoardMouseWheel(Board* theBoard, int theDelta)
 {
+    if (CustomMaps_EditorWheel(theBoard, theDelta))
+        return;   // PvZ 1.5
     if (!gSandbox.mActive || theDelta == 0)
         return;
 
@@ -4196,6 +4455,8 @@ void Cheats_BoardMouseWheel(Board* theBoard, int theDelta)
 
 bool Cheats_BoardKeyDown(Board* theBoard, KeyCode theKey)
 {
+    if (CustomMaps_EditorKeyDown(theBoard, theKey))
+        return true;   // PvZ 1.5: a Map Editor panel is open
     if (!gSandbox.mActive)
         return false;
 
@@ -4205,6 +4466,12 @@ bool Cheats_BoardKeyDown(Board* theBoard, KeyCode theKey)
     if (aShift && theKey == KeyCode::KEYCODE_F2) { ClearLawn(theBoard);       return true; }
     if (aShift && theKey == KeyCode::KEYCODE_F3) { ClearPlants(theBoard);     return true; }
     if (aShift && theKey == KeyCode::KEYCODE_F4) { ClearZombies(theBoard);    return true; }
+    if (theKey == KeyCode::KEYCODE_F5 && aShift && CustomMaps_EditorActive())
+    {
+        CustomMaps_Capture(theBoard, CustomMaps_EditMap());   // PvZ 1.5: keep the map on the next lawn
+        Cheats_EditorChangeLawn(aApp, 1);
+        return true;
+    }
     if (theKey == KeyCode::KEYCODE_F5 && aShift)
     {
         gSandbox.mMap = NextSandboxMap(aApp, gSandbox.mMap % SANDBOX_NUM_MAPS);

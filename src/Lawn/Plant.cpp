@@ -5430,6 +5430,7 @@ int Plant::DistanceToClosestZombie()
 
 void Plant::Die()
 {
+	SandboxTiles_PlantDied(this);   // PvZ 1.5: an Endangered tile's plant was eaten
 	// PvZ 1.5 sandbox: an Explode-o-nut that isn't rolling blows up when it's eaten
 	if (mSeedType == SeedType::SEED_EXPLODE_O_NUT && !mDead && IsInPlay() && mPlantHealth <= 0 &&
 		!mApp->IsWallnutBowlingLevel() && !mSandboxBowling)

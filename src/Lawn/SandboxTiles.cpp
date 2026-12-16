@@ -6,6 +6,7 @@
 #include "GridItem.h"
 #include "Cheats.h"
 #include "ModArt.h"
+#include "CustomMaps.h"
 #include "../LawnApp.h"
 #include "../Resources.h"
 #include "../GameConstants.h"
@@ -23,7 +24,7 @@ using namespace Sexy;
 
 Image* SkyCity_GetSkyImage(LawnApp* theApp, int& theImageX, int& theImageY);   // SkyCity.cpp
 
-enum TileGround : uint8_t { GROUND_NONE, GROUND_AIR, GROUND_DIRT, GROUND_WATER, GROUND_ROOF, GROUND_GRASS };
+enum TileGround : uint8_t { GROUND_NONE, GROUND_AIR, GROUND_DIRT, GROUND_WATER, GROUND_ROOF, GROUND_GRASS, GROUND_SAND };
 
 struct SandboxTile
 {
@@ -36,6 +37,9 @@ struct SandboxTile
     int             mMineDir = 0;          // 0: 50/50 roll, -1: Top Mining (always up), +1: Bottom Mining (always down)
     bool            mMineDown = false;     // the last move sent a zombie down
     int             mMineFlash = 0;        // counts down after a zombie is moved
+    int             mSandHeat = 0;         // v2.16 dry sand: ticks in the sun (hot at SAND_HOT_TICKS)
+    int             mSandBurn = 0;         // hot sand: ticks until it hurts the zombies on it again
+    bool            mEndangered = false;   // v2.16: lose if the plant here is eaten
     ReanimationID   mDigReanim = ReanimationID::REANIMATIONID_NULL;
 };
 
@@ -46,10 +50,20 @@ static std::unordered_map<unsigned int, int> gLastMine;   // zombie ID -> the mi
 static const int FOG_BLOW_FRAMES = 60;
 static const int MINE_FLASH_FRAMES = 50;
 static const int MINE_JUMP = 1;   // lanes (2 before v2.14)
+static const int SAND_HOT_TICKS = 3000;    // 30 seconds in the sun
+static const int SAND_BURN_RATE = 100;     // hot sand hurts like a Spikeweed: every second
+static const int SAND_BURN_DAMAGE = 20;
+static bool gQuiet = false;
+static int gEndangeredFlash = 0;           // Sandbox: ticks the "plant lost" warning still shows
+
+bool SandboxTiles_Enabled()
+{
+    return Cheats_IsSandbox() || CustomMaps_IsPlaying();
+}
 
 static bool Active(Board* theBoard)
 {
-    return Cheats_IsSandbox() && theBoard != nullptr && theBoard == gTileBoard;
+    return SandboxTiles_Enabled() && theBoard != nullptr && theBoard == gTileBoard;
 }
 
 static bool OnGrid(int theCol, int theRow)
@@ -85,6 +99,7 @@ void SandboxTiles_Reset()
             gTiles[x][y] = SandboxTile();   // the old board's reanimations go with the old board
     gTileBoard = nullptr;
     gLastMine.clear();
+    gEndangeredFlash = 0;
 }
 
 // Changing the ground clears what stood there (a plant on water without a Lily Pad, a
@@ -118,15 +133,27 @@ static void SetGround(Board* theBoard, int theCol, int theRow, TileGround theGro
     case GROUND_DIRT:  theBoard->mGridSquareType[theCol][theRow] = GridSquareType::GRIDSQUARE_DIRT;      break;
     case GROUND_WATER: theBoard->mGridSquareType[theCol][theRow] = GridSquareType::GRIDSQUARE_POOL;      break;
     case GROUND_GRASS:
+    case GROUND_SAND:
     case GROUND_AIR:
     case GROUND_ROOF:  theBoard->mGridSquareType[theCol][theRow] = GridSquareType::GRIDSQUARE_GRASS;     break;   // their rules are in SandboxTiles_PlantingRule
     }
     ClearTileContents(theBoard, theCol, theRow);
 }
 
+static void TileFoley(LawnApp* theApp, FoleyType theFoley)
+{
+    if (!gQuiet)
+        theApp->PlayFoley(theFoley);
+}
+
+void SandboxTiles_SetQuiet(bool theQuiet)
+{
+    gQuiet = theQuiet;
+}
+
 bool SandboxTiles_Apply(Board* theBoard, int theCol, int theRow, int theTool)
 {
-    if (!Cheats_IsSandbox() || theBoard == nullptr || !OnGrid(theCol, theRow) || theRow >= NumRows(theBoard))
+    if (!SandboxTiles_Enabled() || theBoard == nullptr || !OnGrid(theCol, theRow) || theRow >= NumRows(theBoard))
         return false;
     if (gTileBoard != theBoard)
     {
@@ -141,18 +168,21 @@ bool SandboxTiles_Apply(Board* theBoard, int theCol, int theRow, int theTool)
     case TILE_TOOL_AIR:
     case TILE_TOOL_DIRT:
     case TILE_TOOL_GRASS:
+    case TILE_TOOL_SAND:
     case TILE_TOOL_WATER:
     case TILE_TOOL_ROOF:
     {
         TileGround aGround = theTool == TILE_TOOL_AIR ? GROUND_AIR : theTool == TILE_TOOL_DIRT ? GROUND_DIRT :
-            theTool == TILE_TOOL_GRASS ? GROUND_GRASS : theTool == TILE_TOOL_WATER ? GROUND_WATER : GROUND_ROOF;
+            theTool == TILE_TOOL_GRASS ? GROUND_GRASS : theTool == TILE_TOOL_SAND ? GROUND_SAND :
+            theTool == TILE_TOOL_WATER ? GROUND_WATER : GROUND_ROOF;
         if (aTile.mGround == aGround)
             return false;
         SetGround(theBoard, theCol, theRow, aGround);
+        aTile.mSandHeat = 0;
         if (aGround == GROUND_WATER)
-            aApp->PlayFoley(FoleyType::FOLEY_PLANT_WATER);
+            TileFoley(aApp, FoleyType::FOLEY_PLANT_WATER);
         else
-            aApp->PlayFoley(FoleyType::FOLEY_PLANT);
+            TileFoley(aApp, FoleyType::FOLEY_PLANT);
         return true;
     }
     case TILE_TOOL_FOG:
@@ -161,7 +191,7 @@ bool SandboxTiles_Apply(Board* theBoard, int theCol, int theRow, int theTool)
         aTile.mFog = true;
         aTile.mFogAlpha = 255;
         aTile.mFogBlow = 0;
-        aApp->PlayFoley(FoleyType::FOLEY_PLANT);
+        TileFoley(aApp, FoleyType::FOLEY_PLANT);
         return true;
     case TILE_TOOL_MINE:
     case TILE_TOOL_MINE_UP:
@@ -174,12 +204,18 @@ bool SandboxTiles_Apply(Board* theBoard, int theCol, int theRow, int theTool)
         aTile.mMineDir = aDir;
         aTile.mMineDown = aDir > 0;
         aTile.mMineFlash = 0;
-        aApp->PlayFoley(FoleyType::FOLEY_DIRT_RISE);
+        TileFoley(aApp, FoleyType::FOLEY_DIRT_RISE);
         return true;
     }
+    case TILE_TOOL_ENDANGERED:
+        if (aTile.mEndangered)
+            return false;
+        aTile.mEndangered = true;
+        TileFoley(aApp, FoleyType::FOLEY_PLANT);
+        return true;
     case TILE_TOOL_DELETE:
     {
-        if (aTile.mGround == GROUND_NONE && !aTile.mFog && !aTile.mMine)
+        if (aTile.mGround == GROUND_NONE && !aTile.mFog && !aTile.mMine && !aTile.mEndangered)
             return false;
         if (aTile.mGround != GROUND_NONE)
             SetGround(theBoard, theCol, theRow, GROUND_NONE);
@@ -193,7 +229,7 @@ bool SandboxTiles_Apply(Board* theBoard, int theCol, int theRow, int theTool)
             aTile.mFogBlow = aBlowFrames;
             aTile.mFogAlpha = aBlowAlpha;
         }
-        aApp->PlayFoley(FoleyType::FOLEY_USE_SHOVEL);
+        TileFoley(aApp, FoleyType::FOLEY_USE_SHOVEL);
         return true;
     }
     default:
@@ -201,6 +237,40 @@ bool SandboxTiles_Apply(Board* theBoard, int theCol, int theRow, int theTool)
     }
 }
 
+void SandboxTiles_ToolsAt(int theCol, int theRow, std::vector<int>& theTools)
+{
+    theTools.clear();
+    if (!OnGrid(theCol, theRow))
+        return;
+    const SandboxTile& aTile = gTiles[theCol][theRow];
+    switch (aTile.mGround)
+    {
+    case GROUND_AIR:   theTools.push_back(TILE_TOOL_AIR);   break;
+    case GROUND_DIRT:  theTools.push_back(TILE_TOOL_DIRT);  break;
+    case GROUND_GRASS: theTools.push_back(TILE_TOOL_GRASS); break;
+    case GROUND_SAND:  theTools.push_back(TILE_TOOL_SAND);  break;
+    case GROUND_WATER: theTools.push_back(TILE_TOOL_WATER); break;
+    case GROUND_ROOF:  theTools.push_back(TILE_TOOL_ROOF);  break;
+    default: break;
+    }
+    if (aTile.mFog)
+        theTools.push_back(TILE_TOOL_FOG);
+    if (aTile.mMine)
+        theTools.push_back(aTile.mMineDir < 0 ? TILE_TOOL_MINE_UP : aTile.mMineDir > 0 ? TILE_TOOL_MINE_DOWN : TILE_TOOL_MINE);
+    if (aTile.mEndangered)
+        theTools.push_back(TILE_TOOL_ENDANGERED);
+}
+
+void SandboxTiles_FillAll(Board* theBoard, int theTool)
+{
+    bool aWasQuiet = gQuiet;
+    gQuiet = true;
+    for (int y = 0; y < NumRows(theBoard); y++)
+        for (int x = 0; x < MAX_GRID_SIZE_X; x++)
+            SandboxTiles_Apply(theBoard, x, y, theTool);
+    gQuiet = aWasQuiet;
+    theBoard->mApp->PlayFoley(FoleyType::FOLEY_PLANT);
+}
 // ---- Rules ------------------------------------------------------------------------------
 
 int SandboxTiles_PlantingRule(Board* theBoard, int theGridX, int theGridY, SeedType theSeedType, bool theHasSkyPot, bool theHasFlowerPot)
@@ -373,6 +443,180 @@ static void UpdateMines(Board* theBoard)
     gLastMine.swap(aStillOnMine);
 }
 
+// ---- Sand (v2.16) --------------------------------------------------------------------------
+
+// How far the nearest water is (1 = right next to it, counting diagonals), or 99 for none
+static int WaterDistance(Board* theBoard, int theCol, int theRow)
+{
+    int aBest = 99;
+    for (int y = 0; y < NumRows(theBoard); y++)
+        for (int x = 0; x < MAX_GRID_SIZE_X; x++)
+            if (theBoard->mGridSquareType[x][y] == GridSquareType::GRIDSQUARE_POOL)
+                aBest = std::min(aBest, std::max(std::abs(x - theCol), std::abs(y - theRow)));
+    return aBest;
+}
+
+static bool IsWetSand(Board* theBoard, int theCol, int theRow)
+{
+    return gTiles[theCol][theRow].mGround == GROUND_SAND && WaterDistance(theBoard, theCol, theRow) <= 1;
+}
+
+static bool IsHotSand(int theCol, int theRow)
+{
+    return gTiles[theCol][theRow].mGround == GROUND_SAND && gTiles[theCol][theRow].mSandHeat >= SAND_HOT_TICKS;
+}
+
+static bool WalksOnGround(Zombie* theZombie)
+{
+    if (theZombie->mDead || theZombie->IsDeadOrDying() || !theZombie->IsOnBoard())
+        return false;
+    if (theZombie->mZombieHeight != ZombieHeight::HEIGHT_ZOMBIE_NORMAL || theZombie->IsFlying() || theZombie->mZombiePhase == ZombiePhase::PHASE_RISING_FROM_GRAVE)
+        return false;
+    return !(theZombie->mSkyDragon || theZombie->mSkyCarrier || theZombie->mSkyAttacker || theZombie->mSkyFall > 0 || theZombie->mSkyParachute ||
+        theZombie->mSandboxJetpack);
+}
+
+static bool gCrumble[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];
+
+// Wet sand gives way: the tile turns into water, and whatever was planted there sinks
+static void CrumbleSand(Board* theBoard, int theCol, int theRow)
+{
+    SetGround(theBoard, theCol, theRow, GROUND_WATER);
+    gTiles[theCol][theRow].mSandHeat = 0;
+    Rect aRect = TileRect(theBoard, theCol, theRow);
+    theBoard->mApp->AddPvzpParticle(aRect.mX + 40.0f, aRect.mY + aRect.mHeight - 20.0f,
+        Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, theRow, 0), ParticleEffect::PARTICLE_PLANTING_POOL);
+    theBoard->mApp->PlayFoley(FoleyType::FOLEY_PLANT_WATER);
+}
+
+void SandboxTiles_OnPlantAdded(Board* theBoard, Plant* thePlant)
+{
+    if (!Active(theBoard) || thePlant == nullptr || CustomMaps_EditorActive() || !OnGrid(thePlant->mPlantCol, thePlant->mRow))
+        return;
+    if (IsWetSand(theBoard, thePlant->mPlantCol, thePlant->mRow))
+        gCrumble[thePlant->mPlantCol][thePlant->mRow] = true;   // on the next tick, once the planting is done
+}
+
+static void UpdateSand(Board* theBoard)
+{
+    bool aSun = !theBoard->StageIsNight() && !CustomMaps_EditorActive();   // no sun at night, nothing bakes in the editor
+    bool aAnySand = false;
+    for (int y = 0; y < NumRows(theBoard); y++)
+    {
+        for (int x = 0; x < MAX_GRID_SIZE_X; x++)
+        {
+            SandboxTile& aTile = gTiles[x][y];
+            if (gCrumble[x][y])
+            {
+                gCrumble[x][y] = false;
+                if (IsWetSand(theBoard, x, y))
+                    CrumbleSand(theBoard, x, y);
+            }
+            if (aTile.mGround != GROUND_SAND)
+                continue;
+            aAnySand = true;
+            if (aSun && WaterDistance(theBoard, x, y) >= 3)
+                aTile.mSandHeat = std::min(aTile.mSandHeat + 1, SAND_HOT_TICKS);
+            else
+                aTile.mSandHeat = std::max(aTile.mSandHeat - 10, 0);   // water close by cools it off
+        }
+    }
+    if (!aAnySand || CustomMaps_EditorActive())
+        return;
+
+    for (Zombie* aZombie : theBoard->mZombies)
+    {
+        if (!WalksOnGround(aZombie))
+            continue;
+        int aCenter = ZombieCenterX(aZombie);
+        if (aCenter < LAWN_XMIN || aCenter >= LAWN_XMIN + MAX_GRID_SIZE_X * 80)
+            continue;
+        int aCol = (aCenter - LAWN_XMIN) / 80, aRow = aZombie->mRow;
+        if (!OnGrid(aCol, aRow) || aRow >= NumRows(theBoard))
+            continue;
+        if (IsWetSand(theBoard, aCol, aRow))
+            CrumbleSand(theBoard, aCol, aRow);   // the zombie ends up in the water
+    }
+
+    // hot sand burns the zombies on it, like a Spikeweed
+    for (int y = 0; y < NumRows(theBoard); y++)
+    {
+        for (int x = 0; x < MAX_GRID_SIZE_X; x++)
+        {
+            SandboxTile& aTile = gTiles[x][y];
+            if (!IsHotSand(x, y))
+            {
+                aTile.mSandBurn = 0;
+                continue;
+            }
+            if (aTile.mSandBurn > 0)
+            {
+                aTile.mSandBurn--;
+                continue;
+            }
+            bool aHit = false;
+            for (Zombie* aZombie : theBoard->mZombies)
+            {
+                if (!WalksOnGround(aZombie) || aZombie->mRow != y)
+                    continue;
+                int aCenter = ZombieCenterX(aZombie);
+                if (aCenter < LAWN_XMIN + x * 80 || aCenter >= LAWN_XMIN + (x + 1) * 80)
+                    continue;
+                aZombie->TakeDamage(SAND_BURN_DAMAGE, 0U);
+                aHit = true;
+            }
+            if (aHit)
+            {
+                aTile.mSandBurn = SAND_BURN_RATE;
+                Rect aRect = TileRect(theBoard, x, y);
+                theBoard->mApp->AddPvzpParticle(aRect.mX + 40.0f, aRect.mY + aRect.mHeight - 25.0f,
+                    Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, y, 0), ParticleEffect::PARTICLE_POTATO_MINE_RISE);
+            }
+        }
+    }
+}
+
+// ---- Endangered tiles (v2.16) ---------------------------------------------------------------
+
+static bool gEndangeredLost = false;
+
+void SandboxTiles_PlantDied(Plant* thePlant)
+{
+    Board* aBoard = thePlant->mBoard;
+    if (thePlant->mDead || !Active(aBoard) || CustomMaps_EditorActive() || !OnGrid(thePlant->mPlantCol, thePlant->mRow))
+        return;
+    if (!gTiles[thePlant->mPlantCol][thePlant->mRow].mEndangered || aBoard->mApp->mGameScene != GameScenes::SCENE_PLAYING)
+        return;
+    if (thePlant->mPlantHealth <= 0 || thePlant->mSquished)
+        gEndangeredLost = true;   // eaten or squashed (not dug up with the shovel)
+}
+
+static void UpdateEndangered(Board* theBoard)
+{
+    if (gEndangeredFlash > 0)
+        gEndangeredFlash--;
+    if (!gEndangeredLost)
+        return;
+    gEndangeredLost = false;
+    if (CustomMaps_IsPlaying())
+        theBoard->ZombiesWon(nullptr);   // like the Endangered challenge: the level is lost
+    else
+    {
+        gEndangeredFlash = 300;          // Sandbox can't be lost: just say so
+        theBoard->mApp->PlaySample(SOUND_BUZZER);
+    }
+}
+
+void SandboxTiles_DrawOverlay(Board* theBoard, Graphics* g)
+{
+    if (!Active(theBoard) || gEndangeredFlash <= 0)
+        return;
+    int aAlpha = std::min(255, gEndangeredFlash * 6);
+    g->SetColor(Color(0, 0, 0, aAlpha / 2));
+    g->FillRect(200, 250, 400, 60);
+    PvzpDrawString(g, "ENDANGERED PLANT LOST!", 400, 290, FONT_HOUSEOFTERROR28, Color(255, 90, 70, aAlpha), DS_ALIGN_CENTER);
+}
+
 // ---- Fog ----------------------------------------------------------------------------------
 
 static bool FogClearedByPlant(Board* theBoard, int theCol, int theRow)
@@ -451,7 +695,12 @@ void SandboxTiles_Update(Board* theBoard)
         return;
     UpdateFog(theBoard);
     if (theBoard->mApp->mGameScene == GameScenes::SCENE_PLAYING)
-        UpdateMines(theBoard);
+    {
+        if (!CustomMaps_EditorActive())   // the Map Editor keeps everything still
+            UpdateMines(theBoard);
+        UpdateSand(theBoard);         // v2.16
+        UpdateEndangered(theBoard);
+    }
 
     // the Digger zombies digging away in land mining zones
     for (int x = 0; x < MAX_GRID_SIZE_X; x++)
@@ -536,8 +785,46 @@ static void DrawGroundTile(Board* theBoard, Graphics* g, int theCol, int theRow,
         }
         break;
     }
-    case GROUND_DIRT:
-        // the bare lawn of level 1-1, same tile
+    case GROUND_SAND:
+    {
+        // no sand picture in the game: tan with darker grains, darker when wet, red-hot in the sun
+        bool aWet = WaterDistance(theBoard, theCol, theRow) <= 1;
+        g->SetColor(aWet ? Color(165, 135, 90) : Color(228, 203, 142));
+        g->FillRect(aDest);
+        g->SetColor(aWet ? Color(130, 105, 65) : Color(200, 172, 112));
+        for (int i = 0; i < 22; i++)
+        {
+            int aSeed = (theCol * 7919 + theRow * 104729 + i * 31337) & 0xFFFF;
+            g->FillRect(aDest.mX + 3 + aSeed % 72, aDest.mY + 3 + (aSeed / 73) % (aDest.mHeight - 8), 3, 2);
+        }
+        if (aWet)
+        {
+            g->SetColor(Color(90, 140, 190, 60));   // a little shine of water
+            g->FillRect(aDest.mX + 8, aDest.mY + aDest.mHeight - 14, aDest.mWidth - 16, 3);
+        }
+        int aHeat = gTiles[theCol][theRow].mSandHeat;
+        if (!aWet && aHeat > 0)
+        {
+            int aAlpha = aHeat * 110 / SAND_HOT_TICKS;
+            g->SetColor(Color(255, 110, 40, aAlpha));
+            g->FillRect(aDest);
+            if (aHeat >= SAND_HOT_TICKS)
+            {
+                // heat shimmer rising off it
+                float aT = static_cast<float>(theBoard->mMainCounter % 120) / 120.0f;
+                g->SetColor(Color(255, 220, 120, 120));
+                for (int i = 0; i < 3; i++)
+                {
+                    int aY = aDest.mY + aDest.mHeight - 10 - static_cast<int>(fmodf(aT + i / 3.0f, 1.0f) * (aDest.mHeight - 20));
+                    g->FillRect(aDest.mX + 12 + i * 20, aY, 14, 2);
+                }
+            }
+        }
+        if (aNight)
+            DrawNightShade(g, aDest);
+        break;
+    }
+    case GROUND_DIRT:        // the bare lawn of level 1-1, same tile
         if (IMAGE_BACKGROUND1UNSODDED)
             DrawLawnPiece(theBoard, g, IMAGE_BACKGROUND1UNSODDED, aDest, aSrcX, LAWN_YMIN, theRow);
         else
@@ -685,7 +972,25 @@ void SandboxTiles_DrawGround(Board* theBoard, Graphics* g)
         for (int x = 0; x < MAX_GRID_SIZE_X; x++)
             if (gTiles[x][y].mMine)
                 DrawMine(theBoard, &aG, x, y);
-}
+    // v2.16 Endangered tiles: red corner marks and a warning sign
+    for (int y = 0; y < NumRows(theBoard); y++)
+    {
+        for (int x = 0; x < MAX_GRID_SIZE_X; x++)
+        {
+            if (!gTiles[x][y].mEndangered)
+                continue;
+            Rect aR = TileRect(theBoard, x, y);
+            int aPulse = 160 + static_cast<int>(60 * sinf(theBoard->mMainCounter * 0.08f));
+            aG.SetColor(Color(255, 70, 50, aPulse));
+            int aL = 16, aW = 4;
+            aG.FillRect(aR.mX + 2, aR.mY + 2, aL, aW);                         aG.FillRect(aR.mX + 2, aR.mY + 2, aW, aL);
+            aG.FillRect(aR.mX + aR.mWidth - 2 - aL, aR.mY + 2, aL, aW);         aG.FillRect(aR.mX + aR.mWidth - 2 - aW, aR.mY + 2, aW, aL);
+            aG.FillRect(aR.mX + 2, aR.mY + aR.mHeight - 2 - aW, aL, aW);        aG.FillRect(aR.mX + 2, aR.mY + aR.mHeight - 2 - aL, aW, aL);
+            aG.FillRect(aR.mX + aR.mWidth - 2 - aL, aR.mY + aR.mHeight - 2 - aW, aL, aW);
+            aG.FillRect(aR.mX + aR.mWidth - 2 - aW, aR.mY + aR.mHeight - 2 - aL, aW, aL);
+            PvzpDrawString(&aG, "!", aR.mX + 12, aR.mY + 30, FONT_HOUSEOFTERROR20, Color(255, 80, 60), DS_ALIGN_CENTER);
+        }
+    }}
 
 static void DrawFogCloud(Board* theBoard, Graphics* g, int theCol, int theRow, int theAlpha, float theOffsetX)
 {
@@ -806,8 +1111,19 @@ void SandboxTiles_DrawToolIcon(Graphics* g, int theTool, float x, float y, float
         for (int i = 0; i < 6; i++)
             aBox(7 + i * 6, 34, 2, 4);
         break;
-    case TILE_TOOL_DELETE:
-        g->SetColor(Color(90, 30, 30));     aBox(4, 6, 38, 32);
+    case TILE_TOOL_SAND:
+        g->SetColor(Color(228, 203, 142));  aBox(4, 6, 38, 32);
+        g->SetColor(Color(195, 165, 105));  aBox(9, 12, 4, 3); aBox(28, 17, 4, 3); aBox(16, 27, 4, 3); aBox(33, 31, 4, 3);
+        g->SetColor(Color(255, 150, 60));   aBox(10, 20, 12, 2); aBox(24, 10, 10, 2);   // heat
+        break;
+    case TILE_TOOL_ENDANGERED:
+        g->SetColor(Color(60, 110, 40));    aBox(4, 6, 38, 32);
+        g->SetColor(Color(255, 70, 50));
+        aBox(4, 6, 10, 3); aBox(4, 6, 3, 10); aBox(32, 6, 10, 3); aBox(39, 6, 3, 10);
+        aBox(4, 35, 10, 3); aBox(4, 28, 3, 10); aBox(32, 35, 10, 3); aBox(39, 28, 3, 10);
+        aBox(21, 11, 4, 15); aBox(21, 29, 4, 4);   // "!"
+        break;
+    case TILE_TOOL_DELETE:        g->SetColor(Color(90, 30, 30));     aBox(4, 6, 38, 32);
         g->SetColor(Color(255, 90, 80));
         for (int i = 0; i < 24; i++) { aBox(11 + i, 10 + i, 3, 3); aBox(35 - i, 10 + i, 3, 3); }
         break;
@@ -818,16 +1134,16 @@ void SandboxTiles_DrawToolIcon(Graphics* g, int theTool, float x, float y, float
 
 const char* SandboxTiles_ToolLabel(int theTool)
 {
-    static const char* kLabels[NUM_TILE_TOOLS] = { "AIR", "DIRT", "GRASS", "WATER", "FOG", "ROOF", "MINING", "TOP MINE", "BOT MINE", "DELETE" };
+    static const char* kLabels[NUM_TILE_TOOLS] = { "AIR", "DIRT", "GRASS", "SAND", "WATER", "FOG", "ROOF", "MINING", "TOP MINE", "BOT MINE", "ENDANGER", "DELETE" };
     return theTool >= 0 && theTool < NUM_TILE_TOOLS ? kLabels[theTool] : "";
 }
 
 const char* SandboxTiles_ToolName(int theTool)
 {
     static const char* kNames[NUM_TILE_TOOLS] = {
-        "Air tile (only flying plants; zombies fall)", "Dirt tile (nothing grows)", "Grass tile (plant anything, no pot needed)",
+        "Air tile (only flying plants; zombies fall)", "Dirt tile (nothing grows)", "Grass tile (plant anything, no pot needed)", "Sand tile (bakes in the sun away from water)",
         "Water tile", "Fog tile", "Roof tile (needs a Flower Pot)", "Mining zone (moves zombies 1 lane)",
-        "Top Mining (moves zombies 1 lane up)", "Bottom Mining (moves zombies 1 lane down)", "Delete tiles"
+        "Top Mining (moves zombies 1 lane up)", "Bottom Mining (moves zombies 1 lane down)", "Endangered tile (lose if its plant is eaten)", "Delete tiles"
     };
     return theTool >= 0 && theTool < NUM_TILE_TOOLS ? kNames[theTool] : "";
 }
@@ -840,6 +1156,8 @@ const char* SandboxTiles_ToolNote(int theTool)
     case TILE_TOOL_MINE:   return "50/50: 1 LANE UP OR DOWN";
     case TILE_TOOL_MINE_UP:   return "ALWAYS 1 LANE UP";
     case TILE_TOOL_MINE_DOWN: return "ALWAYS 1 LANE DOWN";
+    case TILE_TOOL_SAND:   return "HOT AWAY FROM WATER, WET NEXT TO IT";
+    case TILE_TOOL_ENDANGERED: return "PROTECT THE PLANT YOU PUT HERE";
     case TILE_TOOL_DELETE: return "REMOVES PLACED TILES";
     default:               return "CLICK OR DRAG ON THE LAWN";
     }

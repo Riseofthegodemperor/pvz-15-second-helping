@@ -55,7 +55,8 @@
 #include "Lawn/Widget/AwardScreen.h"
 #include "Lawn/Widget/TitleScreen.h"
 #include "Lawn/Widget/StoreScreen.h"
-#include "Lawn/Cheats.h"   // PvZ 1.5: Jurassic Marsh plants
+#include "Lawn/Cheats.h"
+#include "Lawn/CustomMaps.h"   // PvZ 1.5: Jurassic Marsh plants
 #include "Lawn/Widget/CheatDialog.h"
 #include "Lawn/Widget/GameSelector.h"
 #include "Lawn/Widget/CreditScreen.h"
@@ -446,6 +447,7 @@ void LawnApp::NewGame()
 
 void LawnApp::ShowGameSelector()
 {
+	CustomMaps_SaveOnLeave(mBoard);   // PvZ 1.5: a saved custom map keeps the last changes
 	KillBoard();
 	Cheats_LeaveSandbox(this);
 	Cheats_LeaveChallenge(this);
