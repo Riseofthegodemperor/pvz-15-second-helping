@@ -33,7 +33,8 @@
 #include "DinoMarsh.h"
 #include "Primal.h"   // PvZ 1.5
 #include "SandboxTiles.h"
-#include "CustomMaps.h"   // PvZ 1.5: Sandbox tiles
+#include "CustomMaps.h"
+#include "Blizzard.h"   // PvZ 1.5: Sandbox tiles
 #include "Cutscene.h"
 #include "GridItem.h"
 #include "Challenge.h"
@@ -866,6 +867,9 @@ void Board::LoadBackgroundImages()
 		PVZP_ASSERT(false);
 		break;
 	}
+
+	if (Cheats_IsPlantoween() && std::find(mLoadedResourceNames.begin(), mLoadedResourceNames.end(), "DelayLoad_Background4") == mLoadedResourceNames.end())
+		mLoadedResourceNames.push_back("DelayLoad_Background4");   // PvZ 1.5 (v2.27): the fog clouds for Plant-o-ween
 
 	// PvZ 1.5: Sandbox tiles borrow the bare dirt, fog clouds and roof shingles of other lawns
 	if (Cheats_IsSandbox() || CustomMaps_IsPlaying())
@@ -2893,7 +2897,7 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	if (theSeedType == SeedType::SEED_SKY_POT)   // PvZ 1.5: flies, so it goes on grass, water, roof or open sky
 		return (aNormalPlant || aUnderPlant || aPumpkinPlant) ? PlantingReason::PLANTING_NOT_HERE : PlantingReason::PLANTING_OK;
 	if (aGridSquare == GridSquareType::GRIDSQUARE_POOL && !aHasLilypad && !aHasSkyPot && theSeedType != SeedType::SEED_CATTAIL &&
-		theSeedType != SeedType::SEED_SKYSHOOTER && theSeedType != SeedType::SEED_SPINAPPLE)   // PvZ 1.5: these fly
+		theSeedType != SeedType::SEED_SKYSHOOTER && theSeedType != SeedType::SEED_SPINAPPLE && theSeedType != SeedType::SEED_GHOST_PEPPER)   // PvZ 1.5: these fly (Ghost Pepper floats)
 	{
 		if (!aNormalPlant || aNormalPlant->mSeedType != SeedType::SEED_CATTAIL || theSeedType != SeedType::SEED_PUMPKINSHELL)
 		{
@@ -2905,6 +2909,7 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 		return (aNormalPlant || aUnderPlant || aPumpkinPlant) ? PlantingReason::PLANTING_NOT_HERE : PlantingReason::PLANTING_OK;
 	}
 	if ((StageHasRoof() || Cheats_IsGreatWall()) && !aHasFlowerPot && theSeedType != SeedType::SEED_SKYSHOOTER && theSeedType != SeedType::SEED_SPINAPPLE &&
+		theSeedType != SeedType::SEED_GHOST_PEPPER &&   // PvZ 1.5 (v2.28): floats over the roof
 		!SandboxTiles_IsGrass(this, theGridX, theGridY))   // PvZ 1.5: a Sandbox Grass tile needs no pot   // PvZ 1.5: the Great Wall is stone too
 	{
 		return PlantingReason::PLANTING_NEEDS_POT;
@@ -5101,7 +5106,7 @@ void Board::UpdateGameObjects()
 {
 	for (Plant* aPlant : mPlants)
 	{
-		if (aPlant->mDead || CustomMaps_EditorFrozen(aPlant))   // PvZ 1.5: the Map Editor keeps things still
+		if (aPlant->mDead || CustomMaps_EditorFrozen(aPlant) || Blizzard_PlantSkipsTick(aPlant))   // PvZ 1.5: the Map Editor keeps things still; snowed-on plants go half speed
 			continue;
 		aPlant->Update();
 	}
@@ -5363,7 +5368,7 @@ void Board::UpdateSunSpawning()
 
 	mNumSunsFallen++;
 	mSunCountDown = std::min(SUN_COUNTDOWN_MAX, SUN_COUNTDOWN + mNumSunsFallen * 10) + Rand(SUN_COUNTDOWN_RANGE);
-	CoinType aSunType = mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_SUNNY_DAY ? CoinType::COIN_LARGESUN : CoinType::COIN_SUN;
+	CoinType aSunType = mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_SUNNY_DAY || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_SUNNY_DAY) ? CoinType::COIN_LARGESUN : CoinType::COIN_SUN;   // PvZ 1.5 (v2.69)
 	AddCoin(RandRangeInt(100, 649), 60, aSunType, CoinMotion::COIN_MOTION_FROM_SKY);
 }
 
@@ -6009,7 +6014,7 @@ void Board::DrawIce(Graphics* g, int theGridY)
 
 void Board::DrawBackdrop(Graphics* g)
 {
-	if (SkyCity_DrawBackdrop(this, g) || DinoMarsh_DrawBackdrop(this, g) || Cheats_DrawGreatWallBackdrop(this, g))   // PvZ 1.5 Sky City / Dino Marsh / Great Wall pictures
+	if (SkyCity_DrawBackdrop(this, g) || DinoMarsh_DrawBackdrop(this, g) || Cheats_DrawGreatWallBackdrop(this, g) || Cheats_DrawHolidayBackdrop(this, g))   // PvZ 1.5 Sky City / Dino Marsh / Great Wall / holiday pictures
 	{
 		mChallenge->DrawBackdrop(g);
 		SandboxTiles_DrawGround(this, g);   // PvZ 1.5: Sandbox tiles
@@ -6497,7 +6502,8 @@ void Board::DrawGameObjects(Graphics* g)
 	{
 		AddUIRenderItem(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_FOG, MakeRenderOrder(RenderLayer::RENDER_LAYER_FOG, 0, 0));
 	}
-	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RAINING_SEEDS || Cheats_SkyStorm())
+	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RAINING_SEEDS || Cheats_WeatherRain() ||
+		Cheats_IsSandbox() || CustomMaps_IsPlaying() || Cheats_SandboxWeather() != WEATHER_CLEAR)   // PvZ 1.5: Sandbox weather (snow, Blizzard piles), the holiday special
 	{
 		AddUIRenderItem(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_STORM, MakeRenderOrder(RenderLayer::RENDER_LAYER_FOG, 0, 3));
 	}
@@ -7581,7 +7587,10 @@ void Board::DrawFog(Graphics* g)
 				aLightnessVariant = 255;
 			}
 
-			g->SetColor(Color(aColorVariant, aColorVariant, aLightnessVariant, aFadeAmount));
+			if (Cheats_IsPlantoween())   // PvZ 1.5 (v2.28): spooky purple fog
+				g->SetColor(Color(aColorVariant * 3 / 4, aColorVariant * 9 / 20, aLightnessVariant, aFadeAmount));
+			else
+				g->SetColor(Color(aColorVariant, aColorVariant, aLightnessVariant, aFadeAmount));
 			g->DrawImageCel(aImageFog, aPosX, aPosY, aCelCol, 0);
 
 			if (x == MAX_GRID_SIZE_X - 1)
@@ -7871,6 +7880,8 @@ void Board::KeyDown(KeyCode theKey)
 	DoTypingCheck(theKey);
 	if (Cheats_BoardKeyDown(this, theKey))
 		return;
+	if (Cheats_HotKey(this, theKey))
+		return;   // PvZ 1.5: seed slot, shovel and Plant Food hotkeys
 
 	if (mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO &&
 		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
@@ -8931,6 +8942,8 @@ bool Board::StageHasZombieWalkInFromRight()
 
 bool Board::StageHasFog()
 {
+	if (Cheats_IsPlantoween())
+		return true;   // PvZ 1.5 (v2.27): fog on the Plant-o-ween night lawn
 	return !mApp->IsStormyNightLevel() && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL && mBackground == BackgroundType::BACKGROUND_4_FOG;
 }
 
@@ -8944,6 +8957,7 @@ bool Board::StageIsDayWithPool() {
 
 int Board::LeftFogColumn()
 {
+	if (Cheats_IsPlantoween())											return 4;   // PvZ 1.5: like 4-10
 	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_AIR_RAID)		return 6;
 	if (!mApp->IsAdventureMode())										return 5;
 	if (mLevel == 31)													return 6;
@@ -9453,6 +9467,7 @@ Plant* Board::FindUmbrellaPlant(int theGridX, int theGridY)
 
 void Board::DoFwoosh(int theRow)
 {
+	Blizzard_MeltRow(this, theRow);   // PvZ 1.5 (v2.35): a Jalapeno's fire melts the snow in its lane
 	int aRenderOrder = MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, theRow, 1);
 	for (int i = 0; i < 12; i++)
 	{

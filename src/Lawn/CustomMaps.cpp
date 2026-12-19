@@ -1,5 +1,6 @@
 // PvZ 1.5: Custom Maps, the Map Editor and Map Player (see CustomMaps.h)
 #include "CustomMaps.h"
+#include "Challenge.h"   // PvZ 1.5 (v2.69): IZombieSetupPlant
 #include "Board.h"
 #include "Plant.h"
 #include "Zombie.h"
@@ -8,6 +9,7 @@
 #include "Cheats.h"
 #include "DinoMarsh.h"
 #include "SandboxTiles.h"
+#include "Badges.h"   // v2.24
 #include "../LawnApp.h"
 #include "../Resources.h"
 #include "../GameConstants.h"
@@ -75,6 +77,42 @@ void CustomMaps_SetEditor(bool theOn)
     gAutosave = 0;
 }
 
+// v2.69: game modes a map can be played in. I, Zombie is played as the real I, Zombie 9 game mode (its seed bank,
+// brains, no waves); the others keep the Adventure game mode and switch on the mini-game's own rules (CustomMaps_Rule).
+struct MapModeDef { const char* mName; GameMode mGameMode; };
+static const MapModeDef kMapModes[] = {
+    { "NORMAL",                     GameMode::GAMEMODE_ADVENTURE },
+    { "I, ZOMBIE",                  GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9 },
+    { "COLUMN LIKE YOU SEE 'EM",    GameMode::GAMEMODE_CHALLENGE_COLUMN },
+    { "INVISI-GHOUL",               GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL },
+    { "ZOMBIE NIMBLE ZOMBIE QUICK", GameMode::GAMEMODE_CHALLENGE_SPEED },
+    { "HIGH GRAVITY",               GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY },
+    { "BIG TIME",                   GameMode::GAMEMODE_CHALLENGE_BIG_TIME },
+    { "SUNNY DAY",                  GameMode::GAMEMODE_CHALLENGE_SUNNY_DAY },
+};
+static const int NUM_MAP_MODES = static_cast<int>(std::size(kMapModes));
+
+bool CustomMaps_Rule(int theGameMode)
+{
+    return gPlaying && theGameMode != GameMode::GAMEMODE_ADVENTURE && gPlay.mMode > 0 && gPlay.mMode < NUM_MAP_MODES &&
+        kMapModes[gPlay.mMode].mGameMode == theGameMode;
+}
+
+int CustomMaps_PlayGameMode()
+{
+    return CustomMaps_Rule(GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9) ? GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9 : GameMode::GAMEMODE_ADVENTURE;
+}
+
+int CustomMaps_IZombieLine()
+{
+    if (!CustomMaps_Rule(GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9))
+        return 0;
+    int aLast = -1;   // the line goes just right of the map's plants
+    for (const CustomMapPlant& p : gPlay.mPlants)
+        aLast = std::max(aLast, p.mCol);
+    return aLast < 0 ? 6 : std::clamp(aLast + 1, 1, 8);
+}
+
 void CustomMaps_SetPlaying(bool theOn)
 {
     gPlaying = theOn;
@@ -85,7 +123,7 @@ void CustomMaps_SetPlaying(bool theOn)
 int CustomMaps_LevelForLawn(int theLawn)
 {
     // Adventure level the map is played on: a normal level of that world (no mini-game rules)
-    static const int kLevels[] = { 4, 14, 24, 34, 44, 44, 4, 4, 4 };
+    static const int kLevels[] = { 4, 14, 24, 34, 44, 44, 4, 4, 4, 44 };   // v2.36: Snow Roof on a roof level
     return kLevels[std::clamp(theLawn, 0, static_cast<int>(std::size(kLevels)) - 1)];
 }
 
@@ -211,6 +249,8 @@ bool CustomMaps_Load(const std::string& theName, CustomMap& theMap)
         else if (aKey == "SKYSUN")    { int v = 1; aIn >> v; aMap.mSkySun = v != 0; }
         else if (aKey == "MOWERS")    { int v = 1; aIn >> v; aMap.mMowers = v != 0; }
         else if (aKey == "SLOTS")     aIn >> aMap.mSlots;
+        else if (aKey == "WEATHER")   aIn >> aMap.mWeather;
+        else if (aKey == "MODE")      aIn >> aMap.mMode;   // v2.69
         else if (aKey == "BELT")      { int v; while (aIn >> v) if (v >= 0 && v < SeedType::NUM_SEED_TYPES) aMap.mBelt.push_back(v); }
         else if (aKey == "TILE")
         {
@@ -253,9 +293,11 @@ bool CustomMaps_Load(const std::string& theName, CustomMap& theMap)
     }
     if (!aValid)
         return false;
-    aMap.mLawn = std::clamp(aMap.mLawn, 0, 8);
+    aMap.mLawn = std::clamp(aMap.mLawn, 0, 9);   // v2.69: 9 is the Snow Roof (was cut to 8)
+    aMap.mMode = std::clamp(aMap.mMode, 0, NUM_MAP_MODES - 1);
     aMap.mSun = std::clamp(aMap.mSun, 0, 9990);
     aMap.mSlots = std::clamp(aMap.mSlots, 0, 10);
+    aMap.mWeather = std::clamp(aMap.mWeather, 0, NUM_WEATHERS - 1);
     if (aMap.mWaves.empty())
         aMap.mWaves.push_back({ ZombieType::ZOMBIE_NORMAL });
     theMap = aMap;
@@ -268,6 +310,7 @@ bool CustomMaps_Save(CustomMap& theMap)
     aText += "NAME " + theMap.mName + "\n";
     aText += std::format("LAWN {}\nSUN {}\nCONVEYOR {}\nSKYSUN {}\nMOWERS {}\nSLOTS {}\n", theMap.mLawn, theMap.mSun, theMap.mConveyor ? 1 : 0,
         theMap.mSkySun ? 1 : 0, theMap.mMowers ? 1 : 0, theMap.mSlots);
+    aText += std::format("WEATHER {}\nMODE {}\n", theMap.mWeather, theMap.mMode);
     aText += "BELT";
     for (int aSeed : theMap.mBelt)
         aText += std::format(" {}", aSeed);
@@ -305,7 +348,10 @@ bool CustomMaps_Save(CustomMap& theMap)
     if (!theMap.mFile.empty() && theMap.mFile != aName)
         EraseDiskFile(ToPath(MapsFolder() + "/" + theMap.mFile + ".txt"));   // renamed: don't leave the old one behind
     theMap.mFile = aName;
-    return WriteDiskFile(ToPath(MapsFolder() + "/" + aName + ".txt"), aText.data(), aText.size());
+    bool aSaved = WriteDiskFile(ToPath(MapsFolder() + "/" + aName + ".txt"), aText.data(), aText.size());
+    if (aSaved)
+        Badges_Give(gLawnApp, BADGE_MAPMAKER);   // PvZ 1.5 (v2.24)
+    return aSaved;
 }
 
 void CustomMaps_Delete(const std::string& theName)
@@ -322,6 +368,7 @@ static bool IsBasePlant(SeedType theSeed)
 
 void CustomMaps_Capture(Board* theBoard, CustomMap& theMap)
 {
+    theMap.mWeather = Cheats_SandboxWeather();   // v2.19: the weather set in the editor
     theMap.mTiles.assign(MAP_COLS * MAP_ROWS, {});
     for (int c = 0; c < MAP_COLS; c++)
         for (int r = 0; r < MAP_ROWS; r++)
@@ -569,6 +616,13 @@ void CustomMaps_OnInitLevel(Board* theBoard)
             aItem->GridItemDie();
     CustomMaps_ApplyLawn(theBoard, gPlay);
     theBoard->mSunMoney = gPlay.mSun;
+    if (theBoard->mApp->IsIZombieLevel())
+    {
+        // v2.69: the map's plants are the I, Zombie plants: they stand still until a zombie comes
+        for (Plant* aPlant : theBoard->mPlants)
+            if (!aPlant->mDead)
+                theBoard->mChallenge->IZombieSetupPlant(aPlant);
+    }
 }
 
 void CustomMaps_UpdatePlaying(Board* theBoard)
@@ -581,8 +635,8 @@ void CustomMaps_UpdatePlaying(Board* theBoard)
 
 void CustomMaps_OverrideWaves(Board* theBoard)
 {
-    if (!gPlaying)
-        return;
+    if (!gPlaying || CustomMaps_Rule(GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9))
+        return;   // v2.69: I, Zombie has no waves
     int aNumWaves = std::clamp(static_cast<int>(gPlay.mWaves.size()), 1, std::min(MAX_MAP_WAVES, MAX_ZOMBIE_WAVES));
     theBoard->mNumWaves = aNumWaves;
     for (int w = 0; w < aNumWaves; w++)
@@ -608,16 +662,48 @@ void CustomMaps_OverrideWaves(Board* theBoard)
     }
 }
 
+bool CustomMaps_LawnStill()
+{
+    return CustomMaps_EditorActive() || Cheats_SandboxFrozen();
+}
+
+void CustomMaps_ClearFrozen()
+{
+    gUpdatedOnce.clear();
+}
+
+void CustomMaps_PruneFrozen(Board* theBoard)
+{
+    if (!CustomMaps_LawnStill())
+        return;
+    // forget things that are gone, so a new one made in the same spot gets its first update
+    std::unordered_set<void*> aLive;
+    for (Plant* aPlant : theBoard->mPlants)
+        if (!aPlant->mDead && gUpdatedOnce.count(aPlant))
+            aLive.insert(aPlant);
+    for (Zombie* aZombie : theBoard->mZombies)
+        if (!aZombie->mDead && gUpdatedOnce.count(aZombie))
+            aLive.insert(aZombie);
+    for (Projectile* aProjectile : theBoard->mProjectiles)
+        if (!aProjectile->mDead && gUpdatedOnce.count(aProjectile))
+            aLive.insert(aProjectile);
+    gUpdatedOnce.swap(aLive);}
+
+int CustomMaps_PlayingWeather()
+{
+    return gPlaying ? gPlay.mWeather : 0;
+}
+
 bool CustomMaps_EditorFrozen(void* theObject)
 {
-    if (!CustomMaps_EditorActive())
+    if (!CustomMaps_LawnStill())
         return false;
     return !gUpdatedOnce.insert(theObject).second;   // one update to settle in, then it stands still
 }
 
 bool CustomMaps_HasConveyor()
 {
-    return gPlaying && gPlay.mConveyor;
+    return gPlaying && gPlay.mConveyor && !CustomMaps_Rule(GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9);   // v2.69: I, Zombie has its zombie packets
 }
 
 int CustomMaps_ConveyorSeeds(PvzpWeightedArray* theArray, int theMax)
@@ -651,6 +737,8 @@ bool CustomMaps_NoMowers()
 
 int CustomMaps_SeedSlots()
 {
+    if (CustomMaps_Rule(GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9))
+        return 0;   // v2.69: I, Zombie's own 8 zombie packets
     return gPlaying && !gPlay.mConveyor ? gPlay.mSlots : 0;
 }
 
@@ -686,8 +774,8 @@ static SeedType BeltPlant(int i) { return static_cast<SeedType>(i < static_cast<
 static const int BELT_COLS = 12;
 static Rect BeltCell(int i) { return Rect(62 + (i % BELT_COLS) * 56, 104 + (i / BELT_COLS) * 56, 54, 54); }
 
-static Rect SettingsRow(int i) { return Rect(80, 108 + i * 44, 640, 38); }
-enum { SROW_NAME, SROW_LAWN, SROW_SUN, SROW_CONVEYOR, SROW_SKYSUN, SROW_MOWERS, SROW_SLOTS, SROW_FILL, NUM_SROWS };
+static Rect SettingsRow(int i) { return Rect(80, 106 + i * 40, 640, 36); }   // v2.69: 40 apart (was 44) to fit GAME MODE
+enum { SROW_NAME, SROW_LAWN, SROW_SUN, SROW_CONVEYOR, SROW_SKYSUN, SROW_MOWERS, SROW_SLOTS, SROW_MODE, SROW_FILL, NUM_SROWS };
 static Rect SetButton(int theRow, int theIndex, int theWidth = 44)   // buttons along a settings row, from x 330
 {
     Rect aRow = SettingsRow(theRow);
@@ -719,8 +807,8 @@ static int CountOf(const std::vector<int>& theWave, int theType)
 
 static std::string LawnName(int theLawn)
 {
-    static const char* kNames[] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky", "Marsh", "Wall" };
-    return kNames[std::clamp(theLawn, 0, 8)];
+    static const char* kNames[] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky", "Marsh", "Wall", "Snow Roof" };
+    return kNames[std::clamp(theLawn, 0, 9)];
 }
 
 static void Flash(const std::string& theText)
@@ -784,7 +872,7 @@ static void DrawSettingsPanel(Board* theBoard, Graphics* g, int theMouseX, int t
 {
     (void)theBoard;
     PvzpDrawString(g, "MAP SETTINGS", 400, 94, FONT_HOUSEOFTERROR20, Color(255, 230, 120), DS_ALIGN_CENTER);
-    static const char* kLabels[NUM_SROWS] = { "NAME", "LAWN", "STARTING SUN", "CONVEYOR BELT", "SUN FROM THE SKY", "LAWN MOWERS", "SEED SLOTS", "FILL THE LAWN" };
+    static const char* kLabels[NUM_SROWS] = { "NAME", "LAWN", "STARTING SUN", "CONVEYOR BELT", "SUN FROM THE SKY", "LAWN MOWERS", "SEED SLOTS", "GAME MODE", "FILL THE LAWN" };
     for (int i = 0; i < NUM_SROWS; i++)
     {
         Rect aRow = SettingsRow(i);
@@ -810,6 +898,7 @@ static void DrawSettingsPanel(Board* theBoard, Graphics* g, int theMouseX, int t
     aArrows(SROW_LAWN, LawnName(gEdit.mLawn));
     aArrows(SROW_SUN, std::to_string(gEdit.mSun));
     aArrows(SROW_SLOTS, gEdit.mSlots == 0 ? std::string("YOUR OWN") : std::to_string(gEdit.mSlots));
+    aArrows(SROW_MODE, kMapModes[std::clamp(gEdit.mMode, 0, NUM_MAP_MODES - 1)].mName);   // v2.69
     auto aToggle = [&](int theRow, bool theOn) {
         Rect aButton = SetButton(theRow, 0, 80);
         DrawTextButton(g, aButton, theOn ? "ON" : "OFF", aButton.Contains(theMouseX, theMouseY), theOn);
@@ -828,7 +917,10 @@ static void DrawSettingsPanel(Board* theBoard, Graphics* g, int theMouseX, int t
         Rect aButton = SetButton(SROW_FILL, i, 110);
         DrawTextButton(g, aButton, kFill[i], aButton.Contains(theMouseX, theMouseY));
     }
-    PvzpDrawString(g, "Changing the lawn keeps everything you placed. Seed slots: only without the conveyor belt.", 400, 466,
+    if (gEdit.mMode == 1)
+        PvzpDrawString(g, "I, Zombie: your plants are the defenders, the red line goes right of them, eat 5 brains.", 400, 462,
+            FONT_BRIANNETOD12, Color(255, 220, 160), DS_ALIGN_CENTER);
+    PvzpDrawString(g, "Changing the lawn keeps everything you placed. Seed slots: only without the conveyor belt.", 400, 480,
         FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
 }
 
@@ -914,18 +1006,7 @@ void CustomMaps_UpdateEditor(Board* theBoard)
         return;
     if (gFlash > 0)
         gFlash--;
-    // forget things that are gone, so a new one made in the same spot gets its first update
-    std::unordered_set<void*> aLive;
-    for (Plant* aPlant : theBoard->mPlants)
-        if (!aPlant->mDead && gUpdatedOnce.count(aPlant))
-            aLive.insert(aPlant);
-    for (Zombie* aZombie : theBoard->mZombies)
-        if (!aZombie->mDead && gUpdatedOnce.count(aZombie))
-            aLive.insert(aZombie);
-    for (Projectile* aProjectile : theBoard->mProjectiles)
-        if (!aProjectile->mDead && gUpdatedOnce.count(aProjectile))
-            aLive.insert(aProjectile);
-    gUpdatedOnce.swap(aLive);
+    CustomMaps_PruneFrozen(theBoard);
     // a map that was saved once keeps saving itself every 15 seconds
     if (!gEdit.mFile.empty() && ++gAutosave >= 1500)
     {
@@ -1081,6 +1162,12 @@ bool CustomMaps_EditorMouseDown(Board* theBoard, int x, int y, int theClickCount
     {
         aApp->PlaySample(SOUND_TAP);
         ChangeLawn(theBoard, d);
+        return true;
+    }
+    if (int d = aArrow(SROW_MODE))
+    {
+        gEdit.mMode = (std::clamp(gEdit.mMode, 0, NUM_MAP_MODES - 1) + d + NUM_MAP_MODES) % NUM_MAP_MODES;   // v2.69
+        aApp->PlaySample(SOUND_TAP);
         return true;
     }
     if (int d = aArrow(SROW_SUN))

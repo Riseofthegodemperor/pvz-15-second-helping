@@ -37,6 +37,7 @@
 #include "../../PvzpLib/PvzpCommon.h"
 #include "../../PvzpLib/PvzpStringFile.h"
 #include "AchievementsScreen.h"
+#include "../Cheats.h"   // PvZ 1.5 (v2.67): mod plant awards
 
 AwardScreen::AwardScreen(LawnApp* theApp, AwardType theAwardType, bool theShowingAchievements)
 {
@@ -179,7 +180,13 @@ AwardScreen::AwardScreen(LawnApp* theApp, AwardType theAwardType, bool theShowin
 		mMenuButton->mDisabled = true;
 	}
 
-	if (mAwardType == AWARD_CREDITS_ZOMBIENOTE)
+	if (mAwardType == AWARD_MOD_PLANT)
+	{
+		mStartButton->SetLabel("[CONTINUE_BUTTON]");   // PvZ 1.5 (v2.67)
+		mMenuButton->mBtnNoDraw = true;
+		mMenuButton->mDisabled = true;
+	}
+	else if (mAwardType == AWARD_CREDITS_ZOMBIENOTE)
 	{
 		mStartButton->SetLabel("[ROLL_CREDITS]");
 		mStartButton->mButtonImage = Sexy::IMAGE_CREDITS_PLAYBUTTON;
@@ -274,7 +281,7 @@ void AwardScreen::DrawBottom(Graphics* g, std::string_view theTitle, std::string
 
 void AwardScreen::DrawAwardSeed(Graphics* g)
 {
-	SeedType aSeedType = mApp->GetAwardSeedForLevel(mApp->mPlayerInfo->GetLevel() - 1);
+	SeedType aSeedType = mAwardType == AWARD_MOD_PLANT ? Cheats_ModAwardSeed() : mApp->GetAwardSeedForLevel(mApp->mPlayerInfo->GetLevel() - 1);   // PvZ 1.5 (v2.67)
 	std::string aAward = Plant::GetNameString(aSeedType, SEED_NONE);
 	std::string aMessage;
 	if (mApp->IsTrialStageLocked() && aSeedType >= SEED_SQUASH && aSeedType != SEED_TANGLEKELP)
@@ -305,6 +312,10 @@ void AwardScreen::Draw(Graphics* g)
 		g->FillRect(0, 525, BOARD_WIDTH, BOARD_HEIGHT);
 		g->DrawImage(Sexy::IMAGE_ZOMBIE_NOTE, 75, 60);
 		g->DrawImage(Sexy::IMAGE_CREDITS_ZOMBIENOTE, 149, 103, 475, 325);
+	}
+	else if (mAwardType == AWARD_MOD_PLANT)
+	{
+		DrawAwardSeed(g);   // PvZ 1.5 (v2.67): a new plant from a mod challenge
 	}
 	else if (mAwardType == AWARD_HELP_ZOMBIENOTE)
 	{
@@ -477,7 +488,12 @@ void AwardScreen::StartButtonPressed()
 	if (mApp->GetDialog(DIALOG_STORE))
 		return;
 
-	if (mAwardType == AWARD_CREDITS_ZOMBIENOTE)
+	if (mAwardType == AWARD_MOD_PLANT)
+	{
+		mApp->KillAwardScreen();
+		Cheats_ModAwardDone(mApp);   // PvZ 1.5 (v2.67)
+	}
+	else if (mAwardType == AWARD_CREDITS_ZOMBIENOTE)
 	{
 		mApp->KillAwardScreen();
 		mApp->ShowCreditScreen();

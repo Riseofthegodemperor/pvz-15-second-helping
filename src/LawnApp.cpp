@@ -2320,6 +2320,12 @@ bool LawnApp::HasSeedType(SeedType theSeedType)
 	default:
 		if (theSeedType >= SeedType::SEED_PRIMAL_SUNFLOWER && theSeedType <= SeedType::SEED_PERFUME_SHROOM)
 			return Cheats_PrimalUnlocked(this, theSeedType);   // PvZ 1.5: won in Jurassic Marsh
+		if (theSeedType == SeedType::SEED_GHOST_PEPPER)
+			return Cheats_GhostPepperUnlocked(this);
+		if (theSeedType == SeedType::SEED_APPLEJACK_SHOOTER)
+			return Cheats_ApplejackUnlocked(this);   // PvZ 1.5 (v2.64): won in April Fools
+		if (theSeedType == SeedType::SEED_CORNUCOPIA_PULT)
+			return Cheats_CornucopiaUnlocked(this);   // PvZ 1.5 (v2.32): won in Food Fight   // PvZ 1.5 (v2.28): won in Plant-o-ween
 		if (Family_IsNewPlant(theSeedType))   // PvZ 1.5: Iceberg Lettuce and the mints come from the store
 			return mPlayerInfo->mPurchases[Family_StoreItemForSeed(theSeedType)] > 0;
 		return theSeedType < GetSeedsAvailable();

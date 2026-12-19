@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "CustomMaps.h"   // PvZ 1.5 (v2.69): custom map game modes
 #include "Board.h"
 #include "Plant.h"
 #include "Zombie.h"
@@ -37,6 +38,7 @@
 #include "graphics/Graphics.h"
 #include "ModArt.h"
 #include "MegaDoom.h"
+#include "SandboxTiles.h"   // PvZ 1.5 (v2.33): lava tiles
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_PEA, .mImageRow = 0, .mDamage = 20 },
@@ -72,6 +74,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mLettuce = false;
 	mKnockback = false;
 	mShortKnockback = false;
+	mCereal = 0;
 	mImpShot = false;
 	mShooterCol = -1;
 	mProjectileType = theProjectileType;
@@ -585,7 +588,7 @@ void Projectile::UpdateLobMotion()
 	}
 
 	mVelZ += mAccZ;
-	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY)
+	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY))
 	{
 		mVelZ += mAccZ;
 	}
@@ -786,7 +789,7 @@ void Projectile::UpdateNormalMotion()
 		mPosX += 3.33f;
 	}
 
-	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY)
+	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY))
 	{
 		if (mMotionType == ProjectileMotion::MOTION_FLOAT_OVER)
 		{
@@ -1051,11 +1054,12 @@ void Projectile::Update()
 	UpdateMotion();
 
 	// PvZ 1.5: a Puff-shroom spore flying over a Mega Doom-shroom's lava catches fire
-	if (!mDead && mProjectileType == ProjectileType::PROJECTILE_PUFF && !mImpShot &&
+	// (v2.33: a pea or spore over a Sandbox lava tile too)
+	if (!mDead && (mProjectileType == ProjectileType::PROJECTILE_PUFF || mProjectileType == ProjectileType::PROJECTILE_PEA) && !mImpShot &&
 		(mMotionType == ProjectileMotion::MOTION_STRAIGHT || mMotionType == ProjectileMotion::MOTION_BACKWARDS))
 	{
 		int aGridX = mBoard->PixelToGridX(mX + 20, mY);
-		if (aGridX >= 0 && MegaDoom_IsLavaAt(mBoard, aGridX, mRow))
+		if (aGridX >= 0 && ((mProjectileType == ProjectileType::PROJECTILE_PUFF && MegaDoom_IsLavaAt(mBoard, aGridX, mRow)) || SandboxTiles_IsLava(mBoard, aGridX, mRow)))
 		{
 			AttachmentCrossFade(mAttachmentID, "FadeOut");   // the spore's puff trail fades out...
 			AttachmentDetach(mAttachmentID);
@@ -1079,6 +1083,19 @@ void Projectile::Draw(Graphics* g)
 			bool aColorize = g->GetColorizeImages();
 			g->SetColorizeImages(false);
 			g->DrawImageMirror(aShot, 14 - aShot->GetWidth() / 2, 14 - aShot->GetHeight() / 2, mMotionType == ProjectileMotion::MOTION_STRAIGHT);
+			g->SetColorizeImages(aColorize);
+			return;
+		}
+	}
+
+	if (mCereal > 0)
+	{
+		// PvZ 1.5 (v2.64): a cereal ring cut from Danny's photo, spinning a little
+		if (Image* aRing = ModArt_Get(mCereal == 1 ? "applejack_orange" : "applejack_green"))
+		{
+			bool aColorize = g->GetColorizeImages();
+			g->SetColorizeImages(false);
+			g->DrawImageRotated(aRing, 14 - aRing->GetWidth() / 2, 14 - aRing->GetHeight() / 2, mPosX * 0.05f);   // turns as it flies
 			g->SetColorizeImages(aColorize);
 			return;
 		}

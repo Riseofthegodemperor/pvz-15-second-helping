@@ -20,6 +20,7 @@
  */
 
 #include "Coin.h"
+#include "Cheats.h"   // PvZ 1.5 (v2.67): Cheats_WinSeed
 #include "Board.h"
 #include <algorithm>
 #include <iterator>
@@ -791,6 +792,8 @@ Color Coin::GetColor()
 
 SeedType Coin::GetFinalSeedPacketType()
 {
+	if (SeedType aWon = Cheats_WinSeed(mApp); aWon != SeedType::SEED_NONE)
+		return aWon;   // PvZ 1.5 (v2.67): a mod challenge's new plant
 	if (mApp->IsFirstTimeAdventureMode() && mBoard && mBoard->mLevel <= 50)
 	{
 		return mApp->GetAwardSeedForLevel(mBoard->mLevel);

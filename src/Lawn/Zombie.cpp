@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "CustomMaps.h"   // PvZ 1.5 (v2.69): custom map game modes
 #include <climits>
 #include <format>
 
@@ -27,6 +28,8 @@
 #include "../ConstEnums.h"
 #include "Zombie.h"
 #include "DinoMarsh.h"   // PvZ 1.5
+#include "Blizzard.h"
+#include "Cheats.h"
 #include "Cutscene.h"
 #include "GridItem.h"
 #include "LawnMower.h"
@@ -230,6 +233,11 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     mSkyFallScale = 1.0f;
     mSkyParachute = false;
     mJurassicBully = false;
+    mAprilStack = 0;   // PvZ 1.5 (v2.63)
+    mAprilPull = mAprilFly = mAprilFlyPieces = 0;   // v2.68
+    mAprilCrushCol = mAprilCrushRow = -1;
+    mAprilFlyDX = mAprilFlyDY = 0.0f;
+    mAprilPullPlant = PlantID::PLANTID_NULL;
 	mRelatedZombieID = ZombieID::ZOMBIEID_NULL;
 	mZombieRect = Rect(36, 0, 42, 115);
 	mZombieAttackRect = Rect(50, 0, 20, 115);
@@ -1699,7 +1707,7 @@ void Zombie::LandFlyer(unsigned int theDamageFlags)
 
 void Zombie::UpdateZombieFlyer()
 {
-	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY && mPosX < 720.0f)
+	if ((mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY)) && mPosX < 720.0f)
 	{
 		mAltitude -= 0.1f;
 		if (mAltitude < -35.0f)
@@ -4377,6 +4385,8 @@ void Zombie::Update()
 		doUpdate = true;
 	}
 
+	if (doUpdate)
+		Cheats_UpdateAprilPull(this);   // PvZ 1.5 (v2.68): a Magnet-shroom vs the 20-bucket pile
 	if (doUpdate && SkyCity_UpdateZombie(this))
 	{
 		UpdateReanim();   // PvZ 1.5 Sky City: confused after losing its jetpack, or falling out of the sky
@@ -5822,6 +5832,7 @@ void Zombie::DrawReanim(Graphics* g, const ZombieDrawPosition& theDrawPos, int t
 	else
 	{
 		aBodyReanim->DrawRenderGroup(g, theBaseRenderGroup);
+		Cheats_DrawAprilStack(this, aBodyReanim, g);   // PvZ 1.5 (v2.63): the April Fools tower of cones / buckets
 	}
 
 	if (mShieldType != ShieldType::SHIELDTYPE_NONE)
@@ -6438,7 +6449,7 @@ void Zombie::Draw(Graphics* g)
 	{
 		DrawIceTrap(g, aDrawPos, false);
 	}
-	if ((mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL || mFromWave == Zombie::ZOMBIE_WAVE_UI) && !mSandboxInvisible)
+	if (((mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL && !CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL)) || mFromWave == Zombie::ZOMBIE_WAVE_UI) && !mSandboxInvisible)
 	{
 		SkyCity_DrawJetpack(this, g, aDrawPos.mImageOffsetX, aDrawPos.mImageOffsetY + aDrawPos.mBodyY);   // PvZ 1.5 Sky City
 		if (mBodyReanimID != ReanimationID::REANIMATIONID_NULL)
@@ -6498,6 +6509,9 @@ bool Zombie::CanTargetPlant(Plant* thePlant, ZombieAttackType theAttackType)
 
 	if (thePlant->NotOnGround() || thePlant->mSeedType == SeedType::SEED_TANGLEKELP)
 		return false;
+
+	if (thePlant->mSeedType == SeedType::SEED_GHOST_PEPPER)
+		return false;   // PvZ 1.5 (v2.28): it floats, so zombies walk right under it
 
 	if (!mInPool && mBoard->IsPoolSquare(thePlant->mPlantCol, thePlant->mRow))
 		return false;
@@ -7339,7 +7353,11 @@ bool Zombie::TrySpawnLevelAward()
 	}
 
 	CoinType aCoinType;
-	if (mApp->IsScaryPotterLevel() && !mBoard->IsFinalScaryPotterStage())
+	if (Cheats_WinSeed(mApp) != SeedType::SEED_NONE)
+	{
+		aCoinType = CoinType::COIN_FINAL_SEED_PACKET;   // PvZ 1.5 (v2.67): a challenge's new plant drops as its seed packet
+	}
+	else if (mApp->IsScaryPotterLevel() && !mBoard->IsFinalScaryPotterStage())
 	{
 		aCoinType = CoinType::COIN_NONE;
 		mBoard->mChallenge->PuzzlePhaseComplete(mBoard->PixelToGridXKeepOnBoard(mPosX + 75, mPosY), mRow);
@@ -8842,7 +8860,7 @@ void Zombie::ApplyBurn()
 	if (mDead || mZombiePhase == ZombiePhase::PHASE_ZOMBIE_BURNED)
 		return;
 
-	if (mBodyHealth >= 1800 || mZombieType == ZombieType::ZOMBIE_BOSS)
+	if (mBodyHealth >= 1800 || mZombieType == ZombieType::ZOMBIE_BOSS || (mAprilStack > 0 && mHelmHealth > 0))   // PvZ 1.5 (v2.66): a cone / bucket tower takes 1800 off the pile instead of burning up
 	{
 		TakeDamage(1800, 18U);
 		return;
@@ -9511,7 +9529,7 @@ bool Zombie::HasShadow()
 
 	if (mSandboxInvisible || IsStrandedInWater() || SkyCity_HasJetpack(this) || mSkyConfused > 0 || mSkyFall > 0 || mSkyDragon)
 		return false;   // flying (or falling) zombies cast no shadow
-	return mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL || mFromWave == Zombie::ZOMBIE_WAVE_UI;
+	return (mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL && !CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL)) || mFromWave == Zombie::ZOMBIE_WAVE_UI;
 }
 
 bool Zombie::SetupDrawZombieWon(Graphics* g)
@@ -10314,6 +10332,8 @@ void Zombie::UpdateBossFireball()
 	float aPosX = aFireballReanim->mOverlayMatrix.m02;
 	float aPosY = mBoard->GetPosYBasedOnRow(aPosX + 75.0f, mFireballRow) - 90.0f;
 	aFireballReanim->mOverlayMatrix.m12 = aPosY;
+	if (!mIsFireBall && Cheats_SandboxWeather() != WEATHER_CLEAR)   // PvZ 1.5: in the snow an ice ball can grow into a giant snowball
+		aFireballReanim->mOverlayMatrix.m12 -= Blizzard_BossIceBall(mBoard, aFireballReanim, aPosX + 75.0f, mBoard->PixelToGridX(aPosX + 75, aPosY), mFireballRow);
 
 	if (aPosX < -180.0f)
 	{

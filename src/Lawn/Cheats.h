@@ -54,16 +54,36 @@ enum CheatsChallenge
     CHALLENGE_SKY_STORM,       // Extra Levels: a sky world, gChallenge.mExtraLevel picks which
     CHALLENGE_DINO_MARSH,      // PvZ 1.5: Danny's marsh map, dinosaurs help the zombies (DinoMarsh.cpp)
     CHALLENGE_GREAT_WALL,      // PvZ 1.5: the Great Wall Extra Levels (flat stone, pots everywhere), gChallenge.mExtraLevel picks which
-    CHALLENGE_CUSTOM_MAP,      // PvZ 1.5: a map from the Map Editor, played from the MAP PLAYER (CustomMaps.cpp)
+    CHALLENGE_CUSTOM_MAP,
+    CHALLENGE_HOLIDAY_BLIZZARD,
+    CHALLENGE_HOLIDAY_PLANTOWEEN, // PvZ 1.5 (v2.27): holiday special, a fog conveyor-belt night (2-10 plus fog); played in October   // PvZ 1.5 (v2.22): holiday special, Dr. Zomboss (5-10) in a blizzard; unlocked by playing in December      // PvZ 1.5: a map from the Map Editor, played from the MAP PLAYER (CustomMaps.cpp)
+    CHALLENGE_HOLIDAY_FOOD_FIGHT, // PvZ 1.5 (v2.31): holiday special, a Thanksgiving conveyor belt of pults and Squash (1-10, Danny's autumn lawn); played in November
+    CHALLENGE_HOLIDAY_APRIL_FOOLS, // PvZ 1.5 (v2.63): holiday special, 1-9 where every Conehead wears 10 cones and every Buckethead 20 buckets; played in April
     NUM_CHALLENGES
 };
 bool                    Cheats_IsChallenge();
 // PvZ 1.5 Great Wall (Extra Levels tab, opened from the Achievements screen's Chinese zombies)
 int                     Cheats_GreatWallLevel();                       // 1..5 on a Great Wall level, else 0
 bool                    Cheats_IsGreatWall();
+bool                    Cheats_ApplejackUnlocked(LawnApp* theApp);
+bool                    Cheats_BlizzardSurvival();                // v2.70: a Roof survival played from BLIZZARD SURVIVAL / ENDLESS
+void                    Cheats_StartBlizzardSurvival(LawnApp* theApp, bool theEndless);   // v2.70: survival page 2
+SeedType                Cheats_WinSeed(LawnApp* theApp);          // v2.67: the new plant this challenge level gives on its first win, or SEED_NONE
+SeedType                Cheats_ModAwardSeed();                    // v2.67: the plant the AWARD_MOD_PLANT screen shows
+void                    Cheats_ModAwardDone(LawnApp* theApp);     // v2.67: its button: back to the menu with the win message     // v2.64: won by beating April Fools (slot 78 bit 16384)
+bool                    Cheats_CornucopiaUnlocked(LawnApp* theApp);    // v2.32: won by beating Food Fight (slot 78 bit 1024)
+bool                    Cheats_GhostPepperUnlocked(LawnApp* theApp);   // v2.28: won by beating Plant-o-ween (slot 71 bit 31)
+bool                    Cheats_IsPlantoween();
+class Reanimation;
+void                    Cheats_UpdateAprilPull(Zombie* theZombie);   // v2.68
+bool                    Cheats_AprilMagnetTry(Plant* theMagnet, Zombie* theZombie);   // v2.68: true if the magnet only tugs at a bucket pile
+void                    Cheats_DrawAprilStack(Zombie* theZombie, Reanimation* theBodyReanim, Graphics* g);   // v2.63
+bool                    Cheats_IsFoodFight();    // v2.31: the Food Fight holiday special (Thanksgiving belt)   // v2.27: the Plant-o-ween holiday special (fog on a night lawn)
 bool                    Cheats_GreatWallOpen(LawnApp* theApp);
 void                    Cheats_TravelToGreatWall(LawnApp* theApp);     // the Achievements screen button
 bool                    Cheats_DrawGreatWallBackdrop(Board* theBoard, Sexy::Graphics* g);
+bool                    Cheats_IsSnowRoofMap();   // v2.36: the Snow Roof Sandbox map (or a custom map on it)
+bool                    Cheats_DrawHolidayBackdrop(Board* theBoard, Sexy::Graphics* g);   // v2.22: the snowy night roof picture
 void                    Cheats_GreatWallBossLook(Zombie* theBoss);     // the Ox-Demon King head on Dr. Zomboss
 void                    Cheats_GreatWallBossDied(Board* theBoard);
 void                    Cheats_SkinFlowerPot(Plant* thePlant);         // the Great Wall pot, on the wall or with the skin on
@@ -71,6 +91,10 @@ bool                    Cheats_PotSkinUnlocked(LawnApp* theApp);
 bool                    Cheats_PotSkinOn(LawnApp* theApp);
 void                    Cheats_TogglePotSkin(LawnApp* theApp);
 int                     Cheats_PotSkinHint(LawnApp* theApp, bool theMark, int theHint);   // 1: look at the Flower Pot, 2: the arrow
+bool                    Cheats_SnowPeaSkinUnlocked(LawnApp* theApp);   // v2.26: the ice Snow Pea (beat the Blizzard holiday special)
+bool                    Cheats_SnowPeaSkinOn(LawnApp* theApp);
+void                    Cheats_ToggleSnowPeaSkin(LawnApp* theApp);
+int                     Cheats_SnowPeaSkinHint(LawnApp* theApp, bool theMark, int theHint);
 int                     Cheats_ChallengeLevel();                       // adventure level being played, or 0
 bool                    Cheats_RestartChallenge(LawnApp* theApp, GameMode theGameMode);   // PreNewGame hook
 bool                    Cheats_FinishChallenge(LawnApp* theApp);       // CheckForGameEnd hook
@@ -79,6 +103,7 @@ void                    Cheats_DecorateLevelName(std::string& theLevelName);
 void                    Cheats_DrawMenuArrow(Sexy::Graphics* g, LawnApp* theApp);
 bool                    Cheats_MenuMouseDown(LawnApp* theApp, int x, int y);
 void                    Cheats_CloseMoreMenu(LawnApp* theApp);
+void                    Cheats_FocusMoreMenu(LawnApp* theApp);   // v2.48: after Crazy Dave's Street closes
 bool                    Cheats_BlocksZombieSpawning();                 // sandbox and Rebellion
 bool                    Cheats_ForceSleep(Plant* thePlant);            // Sleep Deprived: new plants fall asleep
 bool                    Cheats_NoPlantFoodWakeUp();                    // Sleep Deprived: Plant Food doesn't wake plants
@@ -102,7 +127,8 @@ void                    Cheats_RequestSandbox(LawnApp* theApp);
 void                    Cheats_UpdateApp(LawnApp* theApp);
 int                     Cheats_GameSpeed(LawnApp* theApp);   // PvZ 1.5 speed button: game updates per frame
 void                    Cheats_LeaveSandbox(LawnApp* theApp);
-void                    Cheats_EditorChangeLawn(LawnApp* theApp, int theDir);   // PvZ 1.5: the Map Editor's lawn, rebuilt next frame
+void                    Cheats_EditorChangeLawn(LawnApp* theApp, int theDir);
+bool                    Cheats_HotKey(Board* theBoard, Sexy::KeyCode theKey);   // PvZ 1.5: 1-0 seed slots, S shovel, F Plant Food
 
 // ---- Sandbox: board ------------------------------------------------------------------
 void                    Cheats_PickBackground(Board* theBoard);
@@ -140,6 +166,13 @@ void                    Cheats_SkyShotHitShip(Board* theBoard, int theDamage);
 constexpr int           SKY_SHIP_HIT_X = 40 + 3 * 80 + 4;   // where zombies park and burn the ship (SkyCity.cpp: SKY_DECK_RIGHT + SKY_PARK_GAP)
 constexpr int           SKY_IMP_SHOT_SHIP_DAMAGE = 15;
 bool                    Cheats_SkyStorm();                              // Sky 5: rain storm
+// PvZ 1.5 (v2.19): Sandbox weather, also saved in custom maps
+enum { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_STORM, WEATHER_SNOW, WEATHER_BLIZZARD, WEATHER_STORMY_NIGHT, NUM_WEATHERS };   // v2.20: Blizzard.cpp, Stormy Night
+int                     Cheats_SandboxWeather();   // the Sandbox's (or the custom map being played's) weather
+bool                    Cheats_WeatherRain();      // rain falling: rain/storm weather or Sky 5
+bool                    Cheats_WeatherStorm();     // dark sky and thunder flashes
+bool                    Cheats_SandboxFrozen();    // Shift+F6: everything on the Sandbox lawn stands still
+void                    Cheats_DrawSnow(Board* theBoard, Sexy::Graphics* g);
 bool                    Cheats_MushroomsAwake();                        // dark stormy sky: mushrooms don't sleep
 void                    SkyCity_ResetStorm();
 void                    SkyCity_UpdateStorm(Board* theBoard);

@@ -362,6 +362,11 @@ void AlmanacDialog::Update()
 		// PvZ 1.5: first time in the Almanac after winning the Great Wall pot
 		mApp->DoDialog(20104, true, "NEW SKIN!", "Look at the Flower Pot!", "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
 	}
+	else if (Cheats_SnowPeaSkinHint(mApp, true, 1))
+	{
+		// PvZ 1.5 (v2.26): first time in the Almanac after winning the ice Snow Pea
+		mApp->DoDialog(20104, true, "NEW SKIN!", "Look at the Snow Pea!", "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
+	}
 	mCloseButton->Update();
 	mIndexButton->Update();
 	mPlantButton->Update();
@@ -503,7 +508,8 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 		mPlant->Draw(&aPlantGraphics);
 	}
 
-	if (mSelectedSeed == SeedType::SEED_FLOWERPOT && Cheats_PotSkinUnlocked(mApp))
+	bool aSnowPeaSkin = mSelectedSeed == SeedType::SEED_SNOWPEA && Cheats_SnowPeaSkinUnlocked(mApp);   // PvZ 1.5 (v2.26)
+	if ((mSelectedSeed == SeedType::SEED_FLOWERPOT && Cheats_PotSkinUnlocked(mApp)) || aSnowPeaSkin)
 	{
 		// PvZ 1.5: the skin arrow
 		Rect aArrow = AlmanacSkinArrowRect();
@@ -515,7 +521,7 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 		int aCY = aArrow.mY + aArrow.mHeight / 2;
 		for (int i = 0; i <= 8; i++)
 			g->FillRect(aArrow.mX + aArrow.mWidth - 16 + i, aCY - (8 - i), 1, (8 - i) * 2 + 1);
-		PvzpDrawString(g, Cheats_PotSkinOn(mApp) ? "SKIN" : "NORMAL", aArrow.mX + 25, aArrow.mY + 19, Sexy::FONT_BRIANNETOD12, Color(255, 235, 170), DS_ALIGN_CENTER);
+		PvzpDrawString(g, (aSnowPeaSkin ? Cheats_SnowPeaSkinOn(mApp) : Cheats_PotSkinOn(mApp)) ? "SKIN" : "NORMAL", aArrow.mX + 25, aArrow.mY + 19, Sexy::FONT_BRIANNETOD12, Color(255, 235, 170), DS_ALIGN_CENTER);
 	}
 
 	g->DrawImage(Sexy::IMAGE_ALMANAC_PLANTCARD, 459, 86);
@@ -945,10 +951,14 @@ void AlmanacDialog::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
 		}
 	}
 
-	if (mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS && mSelectedSeed == SeedType::SEED_FLOWERPOT && Cheats_PotSkinUnlocked(mApp) &&
+	bool aSnowPeaArrow = mSelectedSeed == SeedType::SEED_SNOWPEA && Cheats_SnowPeaSkinUnlocked(mApp);   // PvZ 1.5 (v2.26)
+	if (mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS && ((mSelectedSeed == SeedType::SEED_FLOWERPOT && Cheats_PotSkinUnlocked(mApp)) || aSnowPeaArrow) &&
 		AlmanacSkinArrowRect().Contains(x, y))
 	{
-		Cheats_TogglePotSkin(mApp);   // PvZ 1.5
+		if (aSnowPeaArrow)
+			Cheats_ToggleSnowPeaSkin(mApp);
+		else
+			Cheats_TogglePotSkin(mApp);   // PvZ 1.5
 		SetupPlant();
 		mApp->PlaySample(Sexy::SOUND_TAP);
 		return;
@@ -972,6 +982,12 @@ void AlmanacDialog::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
 	{
 		// PvZ 1.5: the first look at the Flower Pot after winning its skin
 		mApp->DoDialog(20105, true, "FLOWER POT SKIN", "Click the arrow to swap from normal and skins anytime!", "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
+		return;
+	}
+	if (aSeedType == SeedType::SEED_SNOWPEA && Cheats_SnowPeaSkinHint(mApp, true, 2))
+	{
+		// PvZ 1.5 (v2.26): the first look at the Snow Pea after winning its skin
+		mApp->DoDialog(20105, true, "SNOW PEA SKIN", "Click the arrow to swap from normal and skins anytime!", "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
 		return;
 	}
 	int aModKind = mOpenPage == AlmanacPage::ALMANAC_PAGE_ZOMBIES && mMouseVisible ? ModAlmanacHitTest(mApp, x, y) : 0;

@@ -30,6 +30,7 @@
 #include "LawnMower.h"
 #include "Challenge.h"
 #include "CustomMaps.h"
+#include "Cheats.h"
 #include "SeedPacket.h"
 #include "Projectile.h"
 #include "../LawnApp.h"
@@ -1410,6 +1411,32 @@ void Challenge::UpdateConveyorBelt()
 	int aSeedPickCount = 0;
 	if (int aCustomCount = CustomMaps_ConveyorSeeds(aSeedPickArray, 20))
 		aSeedPickCount = aCustomCount;   // PvZ 1.5: a custom map's belt
+	else if (Cheats_IsFoodFight())
+	{
+		// PvZ 1.5 (v2.31): Food Fight, a Thanksgiving belt of pults and Squash (Winter Melon and Iceberg Lettuce go on top of theirs)
+		static const std::pair<SeedType, int> kBelt[] = {
+			{ SEED_CABBAGEPULT, 20 }, { SEED_KERNELPULT, 20 }, { SEED_MELONPULT, 12 }, { SEED_SQUASH, 16 },
+			{ SEED_WINTERMELON, 6 }, { SEED_ICEBERG_LETTUCE, 6 } };
+		for (const auto& aEntry : kBelt)
+		{
+			aSeedPickArray[aSeedPickCount].mItem = aEntry.first;
+			aSeedPickArray[aSeedPickCount].mWeight = aEntry.second;
+			aSeedPickCount++;
+		}
+	}
+	else if (Cheats_IsPlantoween())
+	{
+		// PvZ 1.5 (v2.27): Plant-o-ween, a fog belt without the pool plants
+		static const std::pair<SeedType, int> kBelt[] = {
+			{ SEED_PLANTERN, 12 }, { SEED_BLOVER, 6 }, { SEED_STARFRUIT, 20 }, { SEED_CACTUS, 12 }, { SEED_SPLITPEA, 10 },
+			{ SEED_PUMPKINSHELL, 10 }, { SEED_GRAVEBUSTER, 10 }, { SEED_FUMESHROOM, 10 }, { SEED_MAGNETSHROOM, 5 }, { SEED_PUFFSHROOM, 5 } };
+		for (const auto& aEntry : kBelt)
+		{
+			aSeedPickArray[aSeedPickCount].mItem = aEntry.first;
+			aSeedPickArray[aSeedPickCount].mWeight = aEntry.second;
+			aSeedPickCount++;
+		}
+	}
 	else if (mBoard->mLevel == 10)
 	{
 		aSeedPickCount = 7;
@@ -1893,7 +1920,7 @@ void Challenge::ZombieAtePlant(/*Zombie* theZombie,*/ Plant* thePlant)
 
 void Challenge::Update()
 {
-	if (mApp->IsStormyNightLevel())
+	if (mApp->IsStormyNightLevel() || Cheats_SandboxWeather() == WEATHER_STORMY_NIGHT)   // PvZ 1.5: Sandbox weather
 		UpdateStormyNight();
 
 	if (mBoard->mPaused)
@@ -1906,7 +1933,7 @@ void Challenge::Update()
 		return;
 	}
 
-	if (mApp->mGameMode == GAMEMODE_CHALLENGE_RAINING_SEEDS || mApp->IsStormyNightLevel() || Cheats_SkyStorm())
+	if (mApp->mGameMode == GAMEMODE_CHALLENGE_RAINING_SEEDS || mApp->IsStormyNightLevel() || Cheats_WeatherRain())   // PvZ 1.5: Sandbox weather too
 	{
 		UpdateRain();
 	}
@@ -1950,7 +1977,7 @@ void Challenge::Update()
 	{
 		UpdateSlotMachine();
 	}
-	if (mApp->mGameMode == GAMEMODE_CHALLENGE_SPEED)
+	if (mApp->mGameMode == GAMEMODE_CHALLENGE_SPEED || CustomMaps_Rule(GAMEMODE_CHALLENGE_SPEED))   // PvZ 1.5 (v2.69)
 	{
 		mBoard->UpdateGame();
 	}
@@ -2172,7 +2199,8 @@ void Challenge::DrawBackdrop(Graphics* g)
 	}
 	if (mApp->mGameMode == GAMEMODE_PUZZLE_I_ZOMBIE_9)
 	{
-		g->DrawImage(Sexy::IMAGE_WALLNUT_BOWLINGSTRIPE, 512, 73);
+		int aLine = CustomMaps_IZombieLine();   // PvZ 1.5 (v2.69): a custom map's line
+		g->DrawImage(Sexy::IMAGE_WALLNUT_BOWLINGSTRIPE, aLine > 0 ? 32 + aLine * 80 : 512, 73);
 	}
 
 	if (aGameMode == GAMEMODE_CHALLENGE_SLOT_MACHINE)
@@ -2218,6 +2246,8 @@ PlantingReason Challenge::CanPlantAt(int theGridX, int theGridY, SeedType theSee
 		{
 			aLimit = 5;
 		}
+		if (int aLine = CustomMaps_IZombieLine())
+			aLimit = aLine;   // PvZ 1.5 (v2.69): a custom map's line
 
 		if (theSeedType == SEED_ZOMBIE_BUNGEE)
 		{
@@ -2783,14 +2813,14 @@ void Challenge::DrawWeather(Graphics* g)
 	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GAMEMODE_CHALLENGE_RAINING_SEEDS)
 		DrawRain(g);
 
-	if (mApp->IsStormyNightLevel())
+	if (mApp->IsStormyNightLevel() || Cheats_SandboxWeather() == WEATHER_STORMY_NIGHT)   // PvZ 1.5: Sandbox weather
 		DrawStormNight(g);
 
-	if (Cheats_SkyStorm())
-	{
+	if (Cheats_WeatherStorm())   // PvZ 1.5: Sky 5, or Sandbox / custom map weather
 		SkyCity_DrawStorm(mBoard, g);
+	if (Cheats_WeatherRain())
 		DrawRain(g);
-	}
+	Cheats_DrawSnow(mBoard, g);
 }
 
 void Challenge::DrawRain(Graphics* g)
@@ -4198,6 +4228,8 @@ void Challenge::IZombieInitLevel()
 		aBrain->mPosX = mBoard->GridToPixelX(0, aRow) - 40;
 		aBrain->mPosY = mBoard->GridToPixelY(0, aRow) + 40;
 	}
+	if (CustomMaps_IsPlaying())
+		return;   // PvZ 1.5 (v2.69): an I, Zombie custom map brings its own plants
 
 	switch (mApp->mGameMode)
 	{

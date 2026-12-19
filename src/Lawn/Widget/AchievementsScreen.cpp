@@ -21,6 +21,7 @@
 
 #include "AchievementsScreen.h"
 #include "../Cheats.h"   // PvZ 1.5
+#include "../Badges.h"   // PvZ 1.5 (v2.24): the mod's badges under the vanilla list
 #include "../../PvzpLib/PvzpCommon.h"
 #include "../Board.h"
 #include "GameButton.h"
@@ -176,6 +177,8 @@ void AchievementsWidget::Draw(Graphics* g) {
 		std::string aDesc = mApp->GetString(gAchievementList[i].description, gAchievementList[i].description);
 		g->WriteWordWrapped(aPos, aDesc, 12);
 	}
+
+	Badges_Draw(g, mApp, 178 + 57 * (MAX_ACHIEVEMENTS / 2));   // PvZ 1.5: the mod's achievements, right after the vanilla ones
 
 	g->DrawImage(IMAGE_ACHEESEMENTS_MORE_ROCK, 700, 450);
 

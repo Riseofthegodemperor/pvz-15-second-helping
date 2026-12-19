@@ -23,6 +23,7 @@
 #include "../../LawnApp.h"
 #include "../System/Music.h"
 #include "ChallengeScreen.h"
+#include "../Cheats.h"   // PvZ 1.5 (v2.70): Blizzard survival
 #include "../../Resources.h"
 #include "../ToolTipWidget.h"
 #include "../System/PlayerInfo.h"
@@ -48,11 +49,12 @@ constinit const ChallengeDefinition gChallengeDefs[NUM_CHALLENGE_MODES] = {
 	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_HARD_STAGE_3, .mChallengeIconIndex = 7, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 1, .mCol = 2, .mChallengeName = "[SURVIVAL_POOL_HARD]" },
 	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_HARD_STAGE_4, .mChallengeIconIndex = 8, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 1, .mCol = 3, .mChallengeName = "[SURVIVAL_FOG_HARD]" },
 	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_HARD_STAGE_5, .mChallengeIconIndex = 9, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 1, .mCol = 4, .mChallengeName = "[SURVIVAL_ROOF_HARD]" },
-	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_1, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 0, .mChallengeName = "[SURVIVAL_DAY_ENDLESS]" },
-	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_2, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 1, .mChallengeName = "[SURVIVAL_NIGHT_ENDLESS]" },
+	// PvZ 1.5 (v2.70): the hidden Day/Night/Fog/Roof Endless survivals sit on the Survival page next to Pool Endless
+	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_1, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 0, .mChallengeName = "[SURVIVAL_DAY_ENDLESS]" },
+	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_2, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 1, .mChallengeName = "[SURVIVAL_NIGHT_ENDLESS]" },
 	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_3, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 2, .mChallengeName = "[SURVIVAL_POOL_ENDLESS]" },
-	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_4, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 2, .mChallengeName = "[SURVIVAL_FOG_ENDLESS]" },
-	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_5, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 3, .mChallengeName = "[SURVIVAL_ROOF_ENDLESS]" },
+	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_4, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 3, .mChallengeName = "[SURVIVAL_FOG_ENDLESS]" },
+	{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_5, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 4, .mChallengeName = "[SURVIVAL_ROOF_ENDLESS]" },
 	{ .mChallengeMode = GameMode::GAMEMODE_CHALLENGE_WAR_AND_PEAS, .mChallengeIconIndex = 0, .mPage = ChallengePage::CHALLENGE_PAGE_CHALLENGE, .mRow = 0, .mCol = 0, .mChallengeName = "[WAR_AND_PEAS]" },
 	{ .mChallengeMode = GameMode::GAMEMODE_CHALLENGE_WALLNUT_BOWLING, .mChallengeIconIndex = 6, .mPage = ChallengePage::CHALLENGE_PAGE_CHALLENGE, .mRow = 0, .mCol = 1, .mChallengeName = "[WALL_NUT_BOWLING]" },
 	{ .mChallengeMode = GameMode::GAMEMODE_CHALLENGE_SLOT_MACHINE, .mChallengeIconIndex = 2, .mPage = ChallengePage::CHALLENGE_PAGE_CHALLENGE, .mRow = 0, .mCol = 2, .mChallengeName = "[SLOT_MACHINE]" },
@@ -358,7 +360,8 @@ void ChallengeScreen::UpdateButtons()
 	for (int aChallengeMode = 0; aChallengeMode < NUM_CHALLENGE_MODES; aChallengeMode++)
 	{
 		mChallengeButtons[aChallengeMode]->SetVisible(
-			GetChallengeDefinition(aChallengeMode).mPage == mPageIndex);
+			GetChallengeDefinition(aChallengeMode).mPage == mPageIndex &&
+			(mPageIndex != CHALLENGE_PAGE_SURVIVAL || mSurvivalPage == 0));   // PvZ 1.5 (v2.70): survival page 2 has its own buttons
 	}
 
 	const bool aCheatPagingEnabled =
@@ -585,6 +588,8 @@ void ChallengeScreen::Draw(Graphics* g)
 
 	for (int aChallengeMode = 0; aChallengeMode < NUM_CHALLENGE_MODES; aChallengeMode++)
 		DrawButton(g, aChallengeMode);
+	if (mPageIndex == CHALLENGE_PAGE_SURVIVAL)
+		DrawSurvivalPage2(g);   // PvZ 1.5 (v2.70)
 
 	mToolTip->Draw(g);
 }
@@ -747,9 +752,104 @@ void ChallengeScreen::UpdateToolTip()
 	mToolTip->mVisible = false;
 }
 
+// PvZ 1.5 (v2.70): page 2 of the Survival screen, Blizzard Survival and Blizzard Endless (the Roof survivals on the
+// snowy roof in a blizzard). PAGE 1 / PAGE 2 tabs at the bottom.
+static Rect SurvivalTab(int i) { return Rect(300 + i * 110, 548, 100, 30); }
+static Rect BlizzardButton(int i) { return Rect(38 + (i == 0 ? 1 : 3) * 155, 125, 104, 115); }
+
+bool ChallengeScreen::BlizzardOpen(int i)
+{
+	if (mCheatEnableChallenges)
+		return true;
+	if (i == 0)
+		return mApp->HasBeatenChallenge(GAMEMODE_SURVIVAL_NORMAL_STAGE_5);   // beat Roof survival
+	return mApp->GetNumTrophies(CHALLENGE_PAGE_SURVIVAL) >= 10;              // like the Endless ones
+}
+
+void ChallengeScreen::DrawSurvivalPage2(Graphics* g)
+{
+	int aMouseX = mWidgetManager ? mWidgetManager->mLastMouseX - mX : -1, aMouseY = mWidgetManager ? mWidgetManager->mLastMouseY - mY : -1;
+	for (int i = 0; i < 2; i++)
+	{
+		Rect aTab = SurvivalTab(i);
+		bool aOn = mSurvivalPage == i;
+		PvzpDrawString(g, i == 0 ? "PAGE 1" : "PAGE 2", aTab.mX + aTab.mWidth / 2, aTab.mY + 20, Sexy::FONT_BRIANNETOD16,
+			aOn ? Color(64, 64, 64) : aTab.Contains(aMouseX, aMouseY) ? Color(220, 220, 0) : Color(255, 240, 0), DS_ALIGN_CENTER);
+	}
+	if (mSurvivalPage != 1)
+		return;
+	for (int i = 0; i < 2; i++)
+	{
+		Rect aRect = BlizzardButton(i);
+		bool aOpen = BlizzardOpen(i);
+		bool aOver = aOpen && aRect.Contains(aMouseX, aMouseY);
+		// the Roof thumbnail, frosted
+		g->SetColorizeImages(true);
+		g->SetColor(aOpen ? Color(200, 225, 255) : Color(92, 92, 110));
+		g->DrawImageCel(Sexy::IMAGE_SURVIVAL_THUMBNAILS, aRect.mX + 13, aRect.mY + 4, i == 0 ? 4 : 10);
+		g->SetColorizeImages(false);
+		if (aOpen)
+		{
+			for (int f = 0; f < 14; f++)   // snowflakes
+			{
+				int aFx = aRect.mX + 16 + (f * 37 + i * 11) % 74;
+				int aFy = aRect.mY + 8 + (f * 23 + mApp->mUpdateCount / 6 + f * 7) % 70;
+				g->SetColor(Color(255, 255, 255, 220));
+				g->FillRect(aFx, aFy, 3, 3);
+			}
+		}
+		g->DrawImage(aOver ? Sexy::IMAGE_CHALLENGE_WINDOW : Sexy::IMAGE_CHALLENGE_WINDOW_HIGHLIGHT, aRect.mX - 6, aRect.mY - 2);
+		Color aText = aOver ? Color(250, 40, 40) : Color(42, 42, 90);
+		if (!aOpen)
+			PvzpDrawString(g, "?", aRect.mX + 52, aRect.mY + 96, Sexy::FONT_BRIANNETOD12, aText, DS_ALIGN_CENTER);
+		else if (i == 0)
+			PvzpDrawString(g, "Blizzard", aRect.mX + 52, aRect.mY + 96, Sexy::FONT_BRIANNETOD12, aText, DS_ALIGN_CENTER);
+		else
+		{
+			PvzpDrawString(g, "Blizzard", aRect.mX + 52, aRect.mY + 88, Sexy::FONT_BRIANNETOD12, aText, DS_ALIGN_CENTER);
+			PvzpDrawString(g, "(Endless)", aRect.mX + 52, aRect.mY + 104, Sexy::FONT_BRIANNETOD12, aText, DS_ALIGN_CENTER);
+		}
+	}
+	PvzpDrawString(g, "Blizzard: beat Roof survival to open. Blizzard Endless: get all 10 survival trophies.", 400, 300,
+		Sexy::FONT_BRIANNETOD12, Color(220, 230, 255), DS_ALIGN_CENTER);
+}
+
 void ChallengeScreen::MouseDown(int x, int y, int theClickCount)
 {
 	Widget::MouseDown(x, y, theClickCount);
+
+	if (mPageIndex == CHALLENGE_PAGE_SURVIVAL)
+	{
+		// PvZ 1.5 (v2.70): survival page tabs and the Blizzard buttons
+		for (int i = 0; i < 2; i++)
+		{
+			if (SurvivalTab(i).Contains(x, y) && mSurvivalPage != i)
+			{
+				mApp->PlaySample(Sexy::SOUND_BUTTONCLICK);
+				mSurvivalPage = i;
+				UpdateButtons();
+				return;
+			}
+		}
+		if (mSurvivalPage == 1)
+		{
+			for (int i = 0; i < 2; i++)
+			{
+				if (!BlizzardButton(i).Contains(x, y))
+					continue;
+				if (!BlizzardOpen(i))
+				{
+					mApp->PlaySample(Sexy::SOUND_BUZZER);
+					return;
+				}
+				LawnApp* aApp = mApp;
+				aApp->PlaySample(Sexy::SOUND_BUTTONCLICK);
+				aApp->KillChallengeScreen();   // deletes this screen
+				Cheats_StartBlizzardSurvival(aApp, i == 1);
+				return;
+			}
+		}
+	}
 
 	if (mLimboPageUnlocked)
 		return;

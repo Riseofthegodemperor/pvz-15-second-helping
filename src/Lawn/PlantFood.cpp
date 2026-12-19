@@ -1,3 +1,4 @@
+#include "Badges.h"   // PvZ 1.5 (v2.24)
 #include <ctime>
 #include <vector>
 #include "Coin.h"
@@ -822,6 +823,31 @@ bool PlantFood_MouseDown(Board* theBoard, int x, int y, int theClickCount)
     return false;
 }
 
+bool PlantFood_HotKey(Board* theBoard)
+{
+    // PvZ 1.5 hotkeys: F picks up Plant Food (or puts it back)
+    LawnApp* aApp = theBoard->mApp;
+    if (!PlantFood_IsActiveOnBoard(theBoard) || aApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
+        return false;
+    CursorObject* aCursor = theBoard->mCursorObject.get();
+    if (aCursor->mCursorType == CursorType::CURSOR_TYPE_PLANT_FOOD)
+    {
+        theBoard->ClearCursor();
+        aApp->PlayFoley(FoleyType::FOLEY_DROP);
+        return true;
+    }
+    if (theBoard->mPlantFood.mCount <= 0)
+    {
+        DenyPlantFood(theBoard);
+        return true;
+    }
+    if (aCursor->mCursorType != CursorType::CURSOR_TYPE_NORMAL)
+        theBoard->RefreshSeedPacketFromCursor();
+    aCursor->mCursorType = CursorType::CURSOR_TYPE_PLANT_FOOD;
+    aApp->PlaySample(SOUND_SEEDLIFT);
+    return true;
+}
+
 bool PlantFood_IsMouseOverClickable(Board* theBoard, int x, int y)
 {
     if (theBoard->mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
@@ -1446,6 +1472,9 @@ const char* PlantFood_AlmanacText(SeedType theSeedType)
     case SeedType::SEED_PRIMAL_POTATOMINE: return "arms at once, plants 2 more armed mines, bigger blast";
     case SeedType::SEED_PERFUME_SHROOM: return "goes off as soon as it is planted";
     case SeedType::SEED_MEGA_CHOMPER: return "swallows the 3 closest zombies";
+    case SeedType::SEED_GHOST_PEPPER: return "blows up at once for double damage";
+    case SeedType::SEED_CORNUCOPIA_PULT: return "lobs a feast at every zombie on screen";
+    case SeedType::SEED_APPLEJACK_SHOOTER: return "a big burst of cereal, like a Peashooter";
     default:                            return nullptr;
     }
 }
@@ -1457,6 +1486,8 @@ bool PlantFood_Apply(Plant* thePlant, bool theFromBoost)
 
     LawnApp* aApp = thePlant->mApp;
     Board* aBoard = thePlant->mBoard;
+    if (!theFromBoost && !Cheats_IsSandbox())
+        Badges_Give(aApp, BADGE_POWER_SNACK);   // v2.24
 
     if (thePlant->mIsAsleep && !Cheats_NoPlantFoodWakeUp())   // except in the Sleep Deprived challenge
     {
@@ -1608,6 +1639,9 @@ bool PlantFood_Apply(Plant* thePlant, bool theFromBoost)
         break;
     case SeedType::SEED_HURRIKALE:
         thePlant->mPlantFoodPowered = true;    // blows back every lane
+        break;
+    case SeedType::SEED_GHOST_PEPPER:
+        GhostPepper_Blast(thePlant, 600);   // PvZ 1.5 (v2.28): blows at once, twice as hard
         break;
     case SeedType::SEED_MEGA_DOOM:
         MegaDoom_GrowNow(thePlant);   // PvZ 1.5: full size at once (then he blows)

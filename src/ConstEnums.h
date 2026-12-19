@@ -108,6 +108,7 @@ enum AwardType : int32_t
 	AWARD_HELP_ZOMBIENOTE,
 	AWARD_ACHIEVEMENTONLY,
 	AWARD_PRECREDITS_ZOMBIENOTE,
+	AWARD_MOD_PLANT,             // PvZ 1.5 (v2.67): a new plant won in a mod challenge (Cheats_ModAwardSeed)
 };
 enum BackgroundType : int32_t
 {
@@ -1114,6 +1115,9 @@ enum SeedType : int32_t
 	SEED_PRIMAL_POTATOMINE,             // Jurassic Marsh 3: arms fast, bigger blast, leaves a new Potato Mine
 	SEED_PERFUME_SHROOM,                // Jurassic Marsh 4: hypnotizes every zombie and dinosaur in its lane
 	SEED_MEGA_CHOMPER,                  // shop, after Jurassic Marsh 5: chews 4x as fast, bites Gargantuars hard
+	SEED_GHOST_PEPPER,                  // PvZ 1.5 (v2.28), beat Plant-o-ween: floats, haunts 5 tiles of its lane, blows up after 10 s
+	SEED_CORNUCOPIA_PULT,               // PvZ 1.5 (v2.32), beat Food Fight: a Cabbage-pult that lobs 2 or 3 random foods at a time
+	SEED_APPLEJACK_SHOOTER,             // PvZ 1.5 (v2.64), beat April Fools: just a Peashooter, 999 sun, shoots cereal rings
 	SEED_EXPLODE_O_NUT,
 	SEED_GIANT_WALLNUT,
 	SEED_SPROUT,
@@ -1140,7 +1144,7 @@ enum SeedType : int32_t
 	SEED_ZOMBIE_DANCER,
 	SEED_ZOMBIE_GARGANTUAR,
 	SEED_ZOMBIE_IMP,
-	NUM_SEEDS_IN_CHOOSER = 76,
+	NUM_SEEDS_IN_CHOOSER = SEED_APPLEJACK_SHOOTER + 1,   // PvZ 1.5: every plant up to the last new one (was a typed-in 76, which hid the Ghost Pepper in v2.28-2.29)
 	SEED_NONE = -1
 };
 enum ShieldType : int32_t
@@ -1185,6 +1189,20 @@ enum StoreItem : int32_t
 	STORE_ITEM_PVZ,
 	STORE_ITEM_PLANT_FOOD_SLOT,         // Plant Food mod: number of extra slots bought (0-2)
 	STORE_ITEM_PLANT_FOOD_FERTILIZER,   // Plant Food mod: PURCHASE_COUNT_OFFSET + bags owned
+	// PvZ 1.5 (v2.48): Crazy Dave's Street, how many the profile has (Street.cpp)
+	STORE_ITEM_STREET_PATH = 33,
+	STORE_ITEM_STREET_GRASS = 34,
+	STORE_ITEM_STREET_GIFT = 35,
+	STORE_ITEM_STREET_HOUSE = 36,
+	STORE_ITEM_STREET_WORK = 37,         // v2.51: Crazy Dave's work
+	STORE_ITEM_STREET_SHOP = 38,         // v2.52: the street's shop
+	STORE_ITEM_STREET_FARM = 39,         // v2.53: farmland; mPurchases[39] low 16 bits (Street.cpp StreetCount)
+	STORE_ITEM_STREET_WATER = 90,        // v2.53: water; mPurchases[39] high 16 bits. Never index mPurchases with it
+	STORE_ITEM_STREET_ROAD = 91,         // v2.55: roads; mPurchases[33] high 16 bits (paths low). Never index mPurchases with it
+	STORE_ITEM_STREET_TENT = 95,         // v2.62: Evil Dave's tent; mPurchases[37] high 16 bits (work low). Never index mPurchases with it
+	STORE_ITEM_STREET_CAVE = 94,         // v2.60: mining cave; mPurchases[36] high 16 bits (houses low). Never index mPurchases with it
+	STORE_ITEM_STREET_ZOMBIE_GIFT = 93,  // v2.59: zombie gift box; mPurchases[35] high 16 bits (gift boxes low). Never index mPurchases with it
+	STORE_ITEM_STREET_CAR = 92,          // v2.55: cars; mPurchases[34] high 16 bits (grass low). Never index mPurchases with it
 	// PvZ 1.5 (stored in PlayerInfo::mPurchases[50..62], clear of the mod's other slots)
 	STORE_ITEM_PLANT_ICEBERG_LETTUCE = 50,
 	STORE_ITEM_MINT_APPEASE = 51,
@@ -1222,9 +1240,11 @@ enum StorePages : int32_t
 	STORE_PAGE_PLANT_UPGRADES = 2,
 	STORE_PAGE_MINTS1 = 3,              // PvZ 1.5: Power Mints
 	STORE_PAGE_MINTS2 = 4,
-	STORE_PAGE_ZEN1 = 5,
-	STORE_PAGE_ZEN2 = 6,
-	NUM_STORE_PAGES = 7
+	STORE_PAGE_STREET = 5,              // PvZ 1.5 (v2.48): Crazy Dave's Street
+	STORE_PAGE_STREET2 = 6,             // v2.55: roads and cars
+	STORE_PAGE_ZEN1 = 7,
+	STORE_PAGE_ZEN2 = 8,
+	NUM_STORE_PAGES = 9
 };
 enum PvzpCurves : int32_t
 {

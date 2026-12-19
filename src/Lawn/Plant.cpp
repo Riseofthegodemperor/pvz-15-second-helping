@@ -19,10 +19,12 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "CustomMaps.h"   // PvZ 1.5 (v2.69): custom map game modes
 #include "Coin.h"
 #include "Plant.h"
 #include "PlantFood.h"
 #include "SandboxTiles.h"   // PvZ 1.5
+#include "Blizzard.h"
 #include "Board.h"
 #include "Zombie.h"
 #include "Cutscene.h"
@@ -73,6 +75,59 @@ bool MoonBean_DrawArt(Graphics* g, float theX, float theY, int theGlow)
 	}
 	return true;
 }   // PvZ 1.5: Macadamia is a tiny Wall-nut (ReanimationLawn.cpp uses this too)
+
+// PvZ 1.5 (v2.28) Ghost Pepper: Bubba's picture, floating and bobbing, a purple glow each time it haunts,
+// shaking for the last 2 seconds before it blows. thePlant is null for the seed packet.
+// PvZ 1.5 (v2.61): a plant picture drawn at the plant's own size: on Crazy Dave's Street a plant is shrunk
+// to its tile (Plant::mStreetScale), so the picture has to shrink with it
+static void PictureDraw(Graphics& g, Image* theImage, float theLeft, float theTop, float theScale)
+{
+    if (theScale == 1.0f)
+        g.DrawImageF(theImage, theLeft, theTop);
+    else
+        g.DrawImage(theImage, static_cast<int>(theLeft * theScale), static_cast<int>(theTop * theScale),
+            std::max(1, static_cast<int>(theImage->GetWidth() * theScale)), std::max(1, static_cast<int>(theImage->GetHeight() * theScale)));
+}
+
+bool GhostPepper_DrawArt(Plant* thePlant, Graphics* g, float theX, float theY)
+{
+	Image* aImage = ModArt_Get("ghost_pepper");
+	if (aImage == nullptr)
+		return false;
+	float aBob = 0.0f, aShake = 0.0f;
+	int aGlow = 0;
+	if (thePlant != nullptr && thePlant->IsOnBoard() && thePlant->mBoard != nullptr)
+	{
+		int aCounter = thePlant->mBoard->mMainCounter + thePlant->mPlantCol * 23 + thePlant->mRow * 41;
+		aBob = -10.0f + sinf(aCounter * 0.06f) * 4.0f;
+		if (thePlant->mLaunchCounter < 200)
+			aShake = static_cast<float>(Sexy::Rand(5) - 2);
+		int aSinceHaunt = GHOST_PEPPER_HAUNT_TICKS - thePlant->mLaunchCounter % GHOST_PEPPER_HAUNT_TICKS;
+		if (aSinceHaunt < 20 && thePlant->mLaunchCounter < GHOST_PEPPER_FUSE_TICKS - GHOST_PEPPER_HAUNT_TICKS)
+			aGlow = 160 - aSinceHaunt * 8;
+	}
+	float aLeft = theX + 40.0f - aImage->GetWidth() / 2.0f + aShake;
+	float aTop = theY + 80.0f - aImage->GetHeight() + aBob;
+
+	Graphics aG(*g);
+	aG.SetColorizeImages(true);
+	if (thePlant != nullptr && thePlant->mSandboxHypno)
+		aG.SetColor(Color(235, 120, 255, 225));   // hypnotized, like the reanim tint
+	else
+		aG.SetColor(Color(255, 255, 255, 225));   // a little see-through: it's a ghost
+	PictureDraw(aG, aImage, aLeft, aTop, thePlant ? thePlant->mStreetScale : 1.0f);
+
+	int aFlash = (thePlant != nullptr && thePlant->mHighlighted) ? 196 : aGlow;
+	if (aFlash > 0)
+	{
+		Graphics aFlashG(*g);
+		aFlashG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+		aFlashG.SetColorizeImages(true);
+		aFlashG.SetColor(thePlant != nullptr && thePlant->mHighlighted ? Color(255, 255, 255, aFlash) : Color(170, 90, 255, aFlash));
+		PictureDraw(aFlashG, aImage, aLeft, aTop, thePlant ? thePlant->mStreetScale : 1.0f);
+	}
+	return true;
+}
 
 // ---- PvZ 1.5 Skyshooter --------------------------------------------------------------
 // He "flies" when he's planted somewhere nothing else could stand: open sky, water with no
@@ -291,6 +346,9 @@ constinit const PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
 	{ .mSeedType = SeedType::SEED_PRIMAL_POTATOMINE, .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_POTATOMINE,    .mPacketIndex = 37, .mSeedCost = 75,  .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "PRIMAL_POTATO_MINE" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_PERFUME_SHROOM,    .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_HYPNOSHROOM,   .mPacketIndex = 10, .mSeedCost = 150, .mRefreshTime = 5000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "PERFUME_SHROOM" },   // PvZ 1.5
 	{ .mSeedType = SeedType::SEED_MEGA_CHOMPER,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_CHOMPER,       .mPacketIndex = 31, .mSeedCost = 250, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "MEGA_CHOMPER" },   // PvZ 1.5
+	{ .mSeedType = SeedType::SEED_GHOST_PEPPER,      .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_JALAPENO,      .mPacketIndex = 11, .mSeedCost = 75,  .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "GHOST_PEPPER" },   // PvZ 1.5 (v2.28)
+	{ .mSeedType = SeedType::SEED_CORNUCOPIA_PULT,   .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_CABBAGEPULT,   .mPacketIndex = 13, .mSeedCost = 300, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 300,  .mPlantName = "CORNUCOPIA_PULT" },   // PvZ 1.5 (v2.32)
+	{ .mSeedType = SeedType::SEED_APPLEJACK_SHOOTER, .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_PEASHOOTER,    .mPacketIndex = 0,  .mSeedCost = 999, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "APPLEJACK_SHOOTER" },   // PvZ 1.5 (v2.64)
 	{ .mSeedType = SeedType::SEED_EXPLODE_O_NUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "EXPLODE_O_NUT" },
 	{ .mSeedType = SeedType::SEED_GIANT_WALLNUT,     .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_WALLNUT,       .mPacketIndex = 2,  .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "GIANT_WALLNUT" },
 	{ .mSeedType = SeedType::SEED_SPROUT,            .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_ZENGARDEN_SPROUT, .mPacketIndex = 33, .mSeedCost = 0,   .mRefreshTime = 3000,   .mSubClass = PlantSubClass::SUBCLASS_NORMAL,  .mLaunchRate = 0,    .mPlantName = "SPROUT" },
@@ -329,6 +387,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
     mPlantFoodPowered = false;
     mPlantFoodPending = false;
     mSandboxBackward = false;
+    mStreetScale = 1.0f;   // PvZ 1.5 (v2.50)
     mSkyPot = (theSeedType == SeedType::SEED_SKY_POT);
     mMegaGatling = false;
     mMegaFusion = SeedType::SEED_NONE;
@@ -507,6 +566,9 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		break;
 	case SeedType::SEED_MOON_BEAN:
 		mLaunchCounter = MOON_BEAN_PULSE_TICKS;   // PvZ 1.5: counts down to its next moonlight pulse (Families.cpp)
+		break;
+	case SeedType::SEED_GHOST_PEPPER:
+		mLaunchCounter = GHOST_PEPPER_FUSE_TICKS;   // PvZ 1.5 (v2.28): counts down to the blast, haunting on the way (Families.cpp)
 		break;
 	case SeedType::SEED_MEGA_DOOM:
 		MegaDoom_Init(this);   // PvZ 1.5: starts out small (MegaDoom.cpp)
@@ -724,7 +786,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		break;
 	}
 
-	if ((mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME) &&
+	if ((mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_BIG_TIME)) &&
 		(theSeedType == SeedType::SEED_WALLNUT || theSeedType == SeedType::SEED_SUNFLOWER || theSeedType == SeedType::SEED_MARIGOLD))
 	{
 		mPlantHealth *= 2;
@@ -1318,7 +1380,7 @@ void Plant::UpdateProductionPlant()
 			mBoard->AddCoin(mX, mY, (Sexy::Rand(100) < 10) ? CoinType::COIN_GOLD : CoinType::COIN_SILVER, CoinMotion::COIN_MOTION_COIN);
 		}
 
-		if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME)
+		if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_BIG_TIME))
 		{
 			if (mSeedType == SeedType::SEED_SUNFLOWER)
 			{
@@ -2141,6 +2203,8 @@ void Plant::MagnetShroomAttactItem(Zombie* theZombie)
 
 	if (SkyCity_StealJetpack(theZombie))
 		return;   // PvZ 1.5: the jetpack goes first, and the zombie drops out of the sky
+	if (Cheats_AprilMagnetTry(this, theZombie))
+		return;   // PvZ 1.5 (v2.68): 20 buckets are too heavy: it tugs, then the pile flies at it
 
 	MagnetItem* aMagnetItem = GetFreeMagnetItem();
 	if (theZombie->mHelmType == HelmType::HELMTYPE_PAIL)
@@ -2375,6 +2439,9 @@ void Plant::UpdateMagnetShroom()
 				aZombie->mShieldType == ShieldType::SHIELDTYPE_LADDER ||
 				aZombie->mZombiePhase == ZombiePhase::PHASE_JACK_IN_THE_BOX_RUNNING))
 				continue;
+
+			if (aZombie->mAprilPull > 0 || aZombie->mAprilFly > 0)
+				continue;   // PvZ 1.5 (v2.68): another magnet is already tugging it
 
 			int aRadius = aZombie->mIsEating ? 320 : 270;
 			if (GetCircleRectOverlap(mX, mY + 20, aRadius, aZombieRect))
@@ -2926,7 +2993,7 @@ bool Plant::IsUpgradableTo(SeedType theUpgradedType)
 	{
 		return true;
 	}
-	if (theUpgradedType == SeedType::SEED_ICEBERG_LETTUCE && mSeedType == SeedType::SEED_CABBAGEPULT)
+	if (theUpgradedType == SeedType::SEED_ICEBERG_LETTUCE && mSeedType == SeedType::SEED_CABBAGEPULT && mMegaFusion != SeedType::SEED_CORNUCOPIA_PULT)   // PvZ 1.5: not on a Cornucopia-pult
 	{
 		return true;
 	}
@@ -3069,6 +3136,11 @@ void Plant::UpdateReanimColor()
         // Cheats sandbox: hypnotized plants are tinted purple like hypnotized zombies
         aBodyReanim->mColorOverride = Color(235, 120, 255, aBodyReanim->mColorOverride.mAlpha);
     }
+    if (Blizzard_PlantChilled(this))
+    {
+        // PvZ 1.5: slowed by an enemy frozen pea: icy blue like a chilled zombie
+        aBodyReanim->mColorOverride = Color(130, 180, 255, aBodyReanim->mColorOverride.mAlpha);
+    }
 
     Color aPlantFoodGlow;
     if (!mHighlighted && PlantFood_GetPlantGlow(this, aPlantFoodGlow))
@@ -3122,7 +3194,7 @@ void Plant::UpdateReanim()
 	float aOffsetX = mShakeOffsetX;
 	float aOffsetY = PlantDrawHeightOffset(mBoard, this, mSeedType, mPlantCol, mRow);
 	float aScaleX = 1.0f, aScaleY = 1.0f;
-	if ((mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME) &&
+	if ((mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_BIG_TIME)) &&
 		(mSeedType == SeedType::SEED_WALLNUT || mSeedType == SeedType::SEED_SUNFLOWER || mSeedType == SeedType::SEED_MARIGOLD))
 	{
 		aScaleX = 1.5f;
@@ -3243,6 +3315,14 @@ void Plant::UpdateReanim()
 		float aSpin = 0.45f + 0.55f * fabsf(cosf((mBoard->mMainCounter + mPlantCol * 17 + mRow * 29) * 0.09f));
 		aOffsetX += 40.0f * aScaleX * (1.0f - aSpin);
 		aScaleX *= aSpin;
+	}
+	if (mStreetScale != 1.0f)
+	{
+		// PvZ 1.5 (v2.50): smaller on Crazy Dave's Street
+		aOffsetX *= mStreetScale;
+		aOffsetY *= mStreetScale;
+		aScaleX *= mStreetScale;
+		aScaleY *= mStreetScale;
 	}
 	aBodyReanim->SetPosition(aOffsetX, aOffsetY);
 	aBodyReanim->OverrideScale(aScaleX, aScaleY);
@@ -4209,10 +4289,12 @@ Image* Plant::GetImage(SeedType theSeedType)
 
 void Plant::DrawShadow(Sexy::Graphics* g, float theOffsetX, float theOffsetY)
 {
+	if (mStreetScale != 1.0f)
+		return;   // PvZ 1.5 (v2.50): no shadow on Crazy Dave's Street
 	if (mSeedType == SeedType::SEED_LILYPAD || mSeedType == SeedType::SEED_STARFRUIT || mSeedType == SeedType::SEED_TANGLEKELP ||
 		mSeedType == SeedType::SEED_SEASHROOM || mSeedType == SeedType::SEED_COBCANNON || mSeedType == SeedType::SEED_SPIKEWEED ||
 		mSeedType == SeedType::SEED_SPIKEROCK || mSeedType == SeedType::SEED_GRAVEBUSTER || mSeedType == SeedType::SEED_CATTAIL ||
-		SkyshooterIsFlying(this) || mSkyPot ||   // PvZ 1.5: flying things have no shadow
+		SkyshooterIsFlying(this) || mSkyPot || mSeedType == SeedType::SEED_GHOST_PEPPER ||   // PvZ 1.5: flying things have no shadow
 		mOnBungeeState == PlantOnBungeeState::RISING_WITH_BUNGEE)
 		return;
 
@@ -4452,6 +4534,22 @@ void Plant::Draw(Graphics* g)
 				{
 					// PvZ 1.5: Bubba's Spinapple art instead of the Wall-nut
 				}
+				else if (mSeedType == SeedType::SEED_GHOST_PEPPER && GhostPepper_DrawArt(this, g, aOffsetX, aOffsetY))
+				{
+					// PvZ 1.5 (v2.28): Bubba's Ghost Pepper
+				}
+				else if (Primal_Is(this, SeedType::SEED_APPLEJACK_SHOOTER) && MegaGatling_DrawPlantPicture(this, g, aOffsetX, aOffsetY, "applejack_shooter"))
+				{
+					// PvZ 1.5 (v2.65): the cereal bag picture (a Peashooter underneath)
+				}
+				else if (Primal_Is(this, SeedType::SEED_CORNUCOPIA_PULT) && MegaGatling_DrawPlantPicture(this, g, aOffsetX, aOffsetY, "cornucopia_pult"))
+				{
+					// PvZ 1.5 (v2.32): Bubba's Cornucopia-pult (a Cabbage-pult underneath)
+				}
+				else if (mSeedType == SeedType::SEED_SNOWPEA && Cheats_SnowPeaSkinOn(mApp) && MegaGatling_DrawPlantPicture(this, g, aOffsetX, aOffsetY, "snow_pea_skin"))
+				{
+					// PvZ 1.5 (v2.26): the ice Snow Pea skin
+				}
 				else if (MegaThreepeater_Is(this) && MegaThreepeater_DrawArt(this, g, aOffsetX, aOffsetY))
 				{
 					// PvZ 1.5: Danny's Mega Threepeater picture
@@ -4567,7 +4665,7 @@ void Plant::DrawSeedType(Graphics* g, SeedType theSeedType, SeedType theImitater
 		aDrawVariation = DrawVariation::VARIATION_AQUARIUM;
 	}
 
-	if (((LawnApp*)gSexyAppBase)->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME &&
+	if ((((LawnApp*)gSexyAppBase)->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_BIG_TIME)) &&
 		(aSeedType == SeedType::SEED_WALLNUT || aSeedType == SeedType::SEED_SUNFLOWER || aSeedType == SeedType::SEED_MARIGOLD))
 	{
 		aSeedG.mScaleX *= 1.5f;
@@ -4958,6 +5056,16 @@ void Plant::CobCannonFire(int theTargetX, int theTargetY)
 
 void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon)
 {
+	// PvZ 1.5 (v2.32): the Cornucopia-pult lobs 2 at a time, sometimes 3, each a random food
+	static int sCornShot = -1;
+	if (sCornShot < 0 && Primal_Is(this, SeedType::SEED_CORNUCOPIA_PULT))
+	{
+		int aShots = Sexy::Rand(4) == 0 ? 3 : 2;
+		for (sCornShot = 0; sCornShot < aShots; sCornShot++)
+			Fire(theTargetZombie, theRow, thePlantWeapon);
+		sCornShot = -1;
+		return;
+	}
 	if (mSeedType == SeedType::SEED_FUMESHROOM)
 	{
 		DoRowAreaDamage(20, 2U);
@@ -5023,6 +5131,10 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	{
 		aProjectileType = ProjectileType::PROJECTILE_BUTTER;
 	}
+	bool aCornLettuce = false;
+	bool aCornucopia = sCornShot >= 0 && Primal_Is(this, SeedType::SEED_CORNUCOPIA_PULT);
+	if (aCornucopia)
+		aProjectileType = Cornucopia_PickShot(aCornLettuce);   // PvZ 1.5 (v2.32)
 
 	mApp->PlayFoley(FoleyType::FOLEY_THROW);
 	if (mSeedType == SeedType::SEED_SNOWPEA || mSeedType == SeedType::SEED_WINTERMELON)
@@ -5165,7 +5277,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
 	aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
 
-	if (mSeedType == SeedType::SEED_ICEBERG_LETTUCE)
+	if (mSeedType == SeedType::SEED_ICEBERG_LETTUCE || aCornLettuce)
 		aProjectile->mLettuce = true;
 	if (mSeedType == SeedType::SEED_SKYSHOOTER && Sexy::Rand(100) < 12)
 		aProjectile->mKnockback = true;   // rarely: knocks the zombie back
@@ -5202,6 +5314,8 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 			aRangeX = 700.0f - aOriginX;
 			aRangeY = 0.0f;
 		}
+		if (aCornucopia)
+			aRangeX += sCornShot * 14.0f - 10.0f;   // PvZ 1.5: spread the volley out a little
 		if (aRangeX < 40.0f)
 		{
 			aRangeX = 40.0f;
@@ -5276,6 +5390,8 @@ Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
 	{
 		if (aZombie->mDead)
 			continue;
+		if (SandboxTiles_ZombieHidden(aZombie))
+			continue;   // PvZ 1.5 (v2.40): hidden in tall grass
 		int aRowDeviation = aZombie->mRow - theRow;
 		if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->mSkyDragon)
 		{
@@ -5431,6 +5547,7 @@ int Plant::DistanceToClosestZombie()
 void Plant::Die()
 {
 	SandboxTiles_PlantDied(this);   // PvZ 1.5: an Endangered tile's plant was eaten
+	Blizzard_PlantDied(this);
 	// PvZ 1.5 sandbox: an Explode-o-nut that isn't rolling blows up when it's eaten
 	if (mSeedType == SeedType::SEED_EXPLODE_O_NUT && !mDead && IsInPlay() && mPlantHealth <= 0 &&
 		!mApp->IsWallnutBowlingLevel() && !mSandboxBowling)
@@ -5582,6 +5699,12 @@ std::string Plant::GetToolTip(SeedType theSeedType)
 		return "Blocks zombies, can fly, and bats\nImp Attacker shots back at them";
 	if (theSeedType == SeedType::SEED_MOON_BEAN)
 		return "Hurts zombies all around it a little,\nand gives 15 sun when it gets eaten";
+	if (theSeedType == SeedType::SEED_GHOST_PEPPER)
+		return "Floats and haunts zombies near it,\nthen blows up after 10 seconds";   // PvZ 1.5 (v2.28)
+	if (theSeedType == SeedType::SEED_APPLEJACK_SHOOTER)
+		return "Shoots cereal. It's just a Peashooter.\nIt costs 999 sun. Happy April Fools!";   // PvZ 1.5 (v2.64)
+	if (theSeedType == SeedType::SEED_CORNUCOPIA_PULT)
+		return "Lobs 2 or 3 random foods at a time:\nkernels, cabbages, butter, lettuce, melons";   // PvZ 1.5 (v2.32)
 	if (theSeedType == SeedType::SEED_SKY_POT)
 		return "A Flower Pot with wings. Goes anywhere:\nopen sky, water or roof";
 	if (const char* aPrimalTip = Primal_ToolTip(theSeedType))

@@ -20,6 +20,8 @@ SeedType Primal_BaseSeed(SeedType theSeedType)
     case SeedType::SEED_PRIMAL_POTATOMINE:  return SeedType::SEED_POTATOMINE;
     case SeedType::SEED_PERFUME_SHROOM:     return SeedType::SEED_HYPNOSHROOM;
     case SeedType::SEED_MEGA_CHOMPER:       return SeedType::SEED_CHOMPER;
+    case SeedType::SEED_CORNUCOPIA_PULT:    return SeedType::SEED_CABBAGEPULT;
+    case SeedType::SEED_APPLEJACK_SHOOTER:  return SeedType::SEED_PEASHOOTER;   // v2.64: just a Peashooter   // v2.32: not Jurassic, but built the same way
     default:                                return SeedType::SEED_NONE;
     }
 }
@@ -57,6 +59,8 @@ void Primal_Planted(Plant* thePlant)
 
 bool Primal_SeedTint(SeedType theSeedType, Color& theColor)
 {
+    if (theSeedType == SeedType::SEED_CORNUCOPIA_PULT || theSeedType == SeedType::SEED_APPLEJACK_SHOOTER)
+        return false;   // v2.32: drawn as Bubba's picture, no tint
     if (theSeedType == SeedType::SEED_PERFUME_SHROOM)
     {
         theColor = Color(255, 150, 225);   // perfume pink
@@ -82,8 +86,26 @@ bool Primal_Tint(const Plant* thePlant, Color& theColor)
     return Primal_SeedTint(thePlant->mMegaFusion, theColor);
 }
 
+// v2.32: what the Cornucopia-pult lobs, commonest first: kernel, cabbage, butter, iceberg lettuce, melon, winter melon
+ProjectileType Cornucopia_PickShot(bool& theLettuce)
+{
+    theLettuce = false;
+    int aRoll = Sexy::Rand(100);
+    if (aRoll < 30) return ProjectileType::PROJECTILE_KERNEL;
+    if (aRoll < 55) return ProjectileType::PROJECTILE_CABBAGE;
+    if (aRoll < 70) return ProjectileType::PROJECTILE_BUTTER;
+    if (aRoll < 82) { theLettuce = true; return ProjectileType::PROJECTILE_CABBAGE; }   // the Iceberg Lettuce's icy cabbage
+    if (aRoll < 92) return ProjectileType::PROJECTILE_MELON;
+    return ProjectileType::PROJECTILE_WINTERMELON;
+}
+
 void Primal_OnFire(Plant* thePlant, Projectile* theProjectile)
 {
+    if (theProjectile != nullptr && Primal_Is(thePlant, SeedType::SEED_APPLEJACK_SHOOTER) && theProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA)
+    {
+        theProjectile->mCereal = Sexy::Rand(2) + 1;   // v2.64: an orange or a green ring, otherwise a normal pea
+        return;
+    }
     if (theProjectile == nullptr || !Primal_Is(thePlant, SeedType::SEED_PRIMAL_PEASHOOTER))
         return;
     theProjectile->mKnockback = true;

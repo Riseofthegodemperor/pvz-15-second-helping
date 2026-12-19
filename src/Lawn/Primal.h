@@ -38,5 +38,6 @@ int             Primal_ChomperBiteDamage(const Plant* thePlant, int theNormal);
 int             Primal_PotatoRadius(const Plant* thePlant, int theNormal);
 void            Primal_PotatoBlown(Plant* thePlant);                // after it blew: a new Potato Mine
 const char*     Primal_ToolTip(SeedType theSeedType);
+ProjectileType  Cornucopia_PickShot(bool& theLettuce);              // v2.32: one random food for the Cornucopia-pult
 
 #endif

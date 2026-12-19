@@ -2,12 +2,19 @@
 #include "ModArt.h"
 #include "SandboxTiles.h"   // PvZ 1.5: the Sandbox TILES tab
 #include "CustomMaps.h"     // PvZ 1.5: the Map Editor and Map Player
+#include "Blizzard.h"       // PvZ 1.5: Blizzard weather, slowed plants
 #include <vector>
 #include "Plant.h"
 #include "Zombie.h"
 #include "Cheats.h"
 #include "DinoMarsh.h"
 #include "GreatWallImage.h"
+#include "HolidayImage.h"
+#include "PlantoweenImage.h"   // PvZ 1.5 (v2.27)
+#include "FoodFightImage.h"    // PvZ 1.5 (v2.31)
+#include "Street.h"   // PvZ 1.5 (v2.48): Crazy Dave's Street
+#include "Badges.h"   // PvZ 1.5 (v2.24): the mod's badges   // PvZ 1.5 (v2.22): the Blizzard holiday picture
+#include <ctime>
 #include "graphics/GLImage.h"
 #include <fstream>
 #include <memory>
@@ -93,6 +100,105 @@ static void AddPottedPlant(PlayerInfo* thePlayer, SeedType theSeedType, GardenTy
     aPlant->mPlantNeed = PottedPlantNeed::PLANTNEED_NONE;
 }
 
+// PvZ 1.5 (v2.28): just the mod's unlocks (plants, levels, flags, badges). Full Unlock runs it once when it makes the
+// profile; Cheats_UpdateApp runs it again whenever a full-unlock profile is loaded, so one made by an older version
+// gets whatever was added since (like the Ghost Pepper). Only ORs flags and fills in counts, so it's safe to repeat;
+// it leaves the skins' on/off switches, coins, the Zen Garden and the consumables alone.
+// v2.38: Full Unlock fills the gardens with full-grown plants, one of each of the 40 normal plants:
+// mushrooms in the Mushroom Garden (8 spots, exactly the 8 mushrooms), Lily Pad, Tangle Kelp and Sea-shroom
+// in the Aquarium, the other 29 in the Zen Garden (32 spots). A plant the profile already has anywhere is
+// skipped, and it's done once (slot 78 bit 4096), so plants sold afterwards don't come back.
+// v2.39: first, repeats in the gardens are taken out (one of each seed stays): Full Unlock used to fill every
+// spot with 32 Melon-pults, 8 Magnet-shrooms and 8 Sea-shrooms, so v2.38 found no room (bit 2048 was that try).
+static const uint32_t ZEN_FILLED_BIT = 4096;
+static void FillZenGardens(PlayerInfo* thePlayer)
+{
+    if (thePlayer->mPurchases[78] & ZEN_FILLED_BIT)
+        return;
+    thePlayer->mPurchases[78] |= ZEN_FILLED_BIT | 2048;
+    {
+        bool aSeen[SeedType::NUM_SEEDS_IN_CHOOSER + 2] = {};
+        int aKept = 0;
+        for (int i = 0; i < thePlayer->mNumPottedPlants; i++)
+        {
+            PottedPlant aPot = thePlayer->mPottedPlant[i];
+            int aSeed = aPot.mSeedType;
+            bool aInGarden = aPot.mWhichZenGarden != GardenType::GARDEN_WHEELBARROW;
+            if (aInGarden && aSeed >= 0 && aSeed < static_cast<int>(std::size(aSeen)))
+            {
+                if (aSeen[aSeed])
+                    continue;   // a repeat: taken out to make room
+                aSeen[aSeed] = true;
+            }
+            thePlayer->mPottedPlant[aKept++] = aPot;
+        }
+        thePlayer->mNumPottedPlants = aKept;
+    }
+    for (int s = SeedType::SEED_PEASHOOTER; s <= SeedType::SEED_MELONPULT; s++)
+    {
+        SeedType aSeed = static_cast<SeedType>(s);
+        bool aHave = false;
+        for (int i = 0; i < thePlayer->mNumPottedPlants; i++)
+            if (thePlayer->mPottedPlant[i].mSeedType == aSeed)
+                aHave = true;
+        if (aHave || thePlayer->mNumPottedPlants >= MAX_POTTED_PLANTS)
+            continue;
+        GardenType aGarden = Plant::IsAquatic(aSeed) ? GardenType::GARDEN_AQUARIUM :
+            Plant::IsNocturnal(aSeed) ? GardenType::GARDEN_MUSHROOM : GardenType::GARDEN_MAIN;
+        int aRows = aGarden == GardenType::GARDEN_MAIN ? 4 : 1;   // the Mushroom Garden and Aquarium have 8 spots in one row
+        int aSpotX = -1, aSpotY = -1;
+        for (int y = 0; y < aRows && aSpotX < 0; y++)
+            for (int x = 0; x < 8 && aSpotX < 0; x++)
+            {
+                bool aTaken = false;
+                for (int i = 0; i < thePlayer->mNumPottedPlants; i++)
+                {
+                    const PottedPlant& aPot = thePlayer->mPottedPlant[i];
+                    if (aPot.mWhichZenGarden == aGarden && aPot.mX == x && aPot.mY == y)
+                        aTaken = true;
+                }
+                if (!aTaken)
+                {
+                    aSpotX = x;
+                    aSpotY = y;
+                }
+            }
+        if (aSpotX < 0)
+            continue;   // that garden is full
+        PottedPlant& aPot = thePlayer->mPottedPlant[thePlayer->mNumPottedPlants++];
+        aPot.InitializePottedPlant(aSeed);
+        aPot.mWhichZenGarden = aGarden;
+        aPot.mX = aSpotX;
+        aPot.mY = aSpotY;
+        aPot.mPlantAge = PottedPlantAge::PLANTAGE_FULL;
+    }
+}
+
+static void ApplyFullUnlockMod(PlayerInfo* thePlayer)
+{
+    uint32_t* aBuy = thePlayer->mPurchases;
+    FillZenGardens(thePlayer);   // v2.38
+    aBuy[71] |= 4096 | (1u << 30) | (1u << 31);   // the holiday specials and the Ghost Pepper
+    aBuy[PURCHASE_AIR_ZOMBIES_SEEN] |= AIR_SEEN_CLOAK | AIR_SEEN_ATTACKER | AIR_SEEN_CARRIER | AIR_SEEN_DRAGON |
+        (0x1Fu << 4) | (1u << 10) | (1u << 11);
+    Badges_GiveAll(aBuy[71]);
+    Street_FullUnlock(aBuy);   // v2.54/2.55: 999 of each Crazy Dave's Street thing
+    for (int i = STORE_ITEM_PLANT_ICEBERG_LETTUCE; i <= STORE_ITEM_PLANT_HURRIKALE; i++)
+        aBuy[i] = std::max<uint32_t>(aBuy[i], 1);
+    for (int aSlot : { 65, 75, (int)STORE_ITEM_PLANT_SKYSHOOTER, (int)STORE_ITEM_PLANT_SPINAPPLE, (int)STORE_ITEM_PLANT_MOON_BEAN,
+                       (int)STORE_ITEM_PLANT_SKY_POT, (int)STORE_ITEM_PLANT_MEGA_GATLING, (int)STORE_ITEM_PLANT_MEGA_DOOM,
+                       (int)STORE_ITEM_PLANT_MEGA_THREEPEATER, (int)STORE_ITEM_PLANT_MEGA_CHOMPER })
+        aBuy[aSlot] = std::max<uint32_t>(aBuy[aSlot], 1);
+    aBuy[67] = 5;
+    aBuy[76] = 5;
+    aBuy[79] = 5;
+    if ((aBuy[78] & 32) == 0)
+        aBuy[78] |= 64;   // a newly won Snow Pea skin starts switched on
+    aBuy[78] |= 1 | 2 | 4 | 32 | 512 | 1024 | 8192 | 16384;   // 8192: the April Fools holiday (v2.63), 16384: the Applejack Shooter (v2.64)   // the Great Wall, its Flower Pot skin, the Snow Pea skin, the Food Fight holiday (v2.31) and the Cornucopia-pult (v2.32)
+    for (int i = 0; i < static_cast<int>(SeedType::NUM_SEEDS_IN_CHOOSER); i++)
+        PlantFood_SetSoldCount(thePlayer, static_cast<SeedType>(i), PLANTFOOD_SALES_TO_BOOST);
+}
+
 static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
 {
     // Adventure + modes
@@ -108,6 +214,8 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     thePlayer->mNeedsMagicTacoReward = 0;
     thePlayer->mHasSeenUpsell = 1;
     thePlayer->mHasSeenStinky = 1;
+    thePlayer->mPurchases[71] |= 4096 | (1u << 30) | (1u << 31);   // PvZ 1.5: the holiday specials (Blizzard v2.22, Plant-o-ween v2.27) and the Ghost Pepper (v2.28)
+    Badges_GiveAll(thePlayer->mPurchases[71]);   // v2.24: and every badge, like the vanilla achievements
 
     // Every minigame, puzzle and survival trophy
     for (int i = 0; i < NUM_CHALLENGE_MODES && i < 100; i++)
@@ -148,13 +256,13 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     aBuy[STORE_ITEM_PLANT_SPINAPPLE] = 1;
     aBuy[STORE_ITEM_PLANT_MOON_BEAN] = 1;
     aBuy[STORE_ITEM_PLANT_SKY_POT] = 1;
-    aBuy[PURCHASE_AIR_ZOMBIES_SEEN] = AIR_SEEN_CLOAK | AIR_SEEN_ATTACKER | AIR_SEEN_CARRIER | AIR_SEEN_DRAGON |
+    aBuy[PURCHASE_AIR_ZOMBIES_SEEN] |= AIR_SEEN_CLOAK | AIR_SEEN_ATTACKER | AIR_SEEN_CARRIER | AIR_SEEN_DRAGON |
         (0x1Fu << 4) | (1u << 10) | (1u << 11);   // PvZ 1.5: the five dinosaurs, the Bully Zombie and the Brontosaurus stomp
     aBuy[STORE_ITEM_PLANT_MEGA_GATLING] = 1;
     aBuy[STORE_ITEM_PLANT_MEGA_DOOM] = 1;
     aBuy[STORE_ITEM_PLANT_MEGA_THREEPEATER] = 1;
     aBuy[76] = 5;      // PvZ 1.5: every Jurassic Marsh level beaten (the Primal plants)
-    aBuy[78] = 1 | 2 | 4;   // PvZ 1.5: the Great Wall open, and its Flower Pot skin (on)
+    aBuy[78] = 1 | 2 | 4 | 32 | 64;   // PvZ 1.5: the Great Wall open, its Flower Pot skin (on), and the ice Snow Pea skin (on)
     aBuy[79] = 5;      // every Great Wall level beaten
     aBuy[STORE_ITEM_PLANT_MEGA_CHOMPER] = 1;
     aBuy[STORE_ITEM_BONUS_LAWN_MOWER] = 2;
@@ -181,12 +289,11 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     // Every plant boosted
     for (int i = 0; i < static_cast<int>(SeedType::NUM_SEEDS_IN_CHOOSER); i++)
         PlantFood_SetSoldCount(thePlayer, static_cast<SeedType>(i), PLANTFOOD_SALES_TO_BOOST);
-
     // Max coins
     thePlayer->mCoins = 99999;
 
-    // Zen Garden: Melon-pults everywhere, Sea-shrooms in the aquarium, Magnet-shrooms in the mushroom garden.
-    // Anything sitting in the wheelbarrow is kept.
+    // Zen Garden: emptied (anything in the wheelbarrow is kept), then ApplyFullUnlockMod puts one of each
+    // normal plant in the gardens (v2.39; it used to be Melon-pults everywhere, Magnet-shrooms and Sea-shrooms).
     std::vector<PottedPlant> aKeep;
     for (int i = 0; i < thePlayer->mNumPottedPlants; i++)
     {
@@ -197,13 +304,7 @@ static void ApplyFullUnlock(LawnApp* theApp, PlayerInfo* thePlayer)
     for (const PottedPlant& aPlant : aKeep)
         thePlayer->mPottedPlant[thePlayer->mNumPottedPlants++] = aPlant;
 
-    for (int y = 0; y < 4; y++)
-        for (int x = 0; x < 8; x++)
-            AddPottedPlant(thePlayer, SeedType::SEED_MELONPULT, GardenType::GARDEN_MAIN, x, y);
-    for (int i = 0; i < 8; i++)
-        AddPottedPlant(thePlayer, SeedType::SEED_MAGNETSHROOM, GardenType::GARDEN_MUSHROOM, i, 0);
-    for (int i = 0; i < 8; i++)
-        AddPottedPlant(thePlayer, SeedType::SEED_SEASHROOM, GardenType::GARDEN_AQUARIUM, i, 0);
+    ApplyFullUnlockMod(thePlayer);   // v2.28: the mod's unlocks (also topped up later, see Cheats_UpdateApp); v2.39: after the gardens are emptied
 
     thePlayer->mPurchases[CHEATS_FULL_UNLOCK_INDEX] = CHEATS_FULL_UNLOCK_MARK;
     (void)theApp;
@@ -380,9 +481,26 @@ int Cheats_PotSkinHint(LawnApp* theApp, bool theMark, int theHint)
         SetGreatWallBit(theApp, aBit, true);
     return theHint;
 }
-void Cheats_TravelToGreatWall(LawnApp* theApp)
+// PvZ 1.5 (v2.26): the ice Snow Pea skin, won by beating the Blizzard holiday special. Same slot as the pot skin.
+static const uint32_t SP_SKIN = 32, SP_SKIN_ON = 64, SP_HINT_ALMANAC = 128, SP_HINT_ARROW = 256;
+bool Cheats_SnowPeaSkinUnlocked(LawnApp* theApp) { return (GreatWallBits(theApp) & SP_SKIN) != 0; }
+bool Cheats_SnowPeaSkinOn(LawnApp* theApp) { return (GreatWallBits(theApp) & (SP_SKIN | SP_SKIN_ON)) == (SP_SKIN | SP_SKIN_ON); }
+void Cheats_ToggleSnowPeaSkin(LawnApp* theApp)
 {
-    if (theApp == nullptr || theApp->mPlayerInfo == nullptr)
+    if (Cheats_SnowPeaSkinUnlocked(theApp))
+        SetGreatWallBit(theApp, SP_SKIN_ON, !Cheats_SnowPeaSkinOn(theApp));
+}
+int Cheats_SnowPeaSkinHint(LawnApp* theApp, bool theMark, int theHint)
+{
+    uint32_t aBit = theHint == 1 ? SP_HINT_ALMANAC : SP_HINT_ARROW;
+    if (!Cheats_SnowPeaSkinUnlocked(theApp) || (GreatWallBits(theApp) & aBit) != 0)
+        return 0;
+    if (theMark)
+        SetGreatWallBit(theApp, aBit, true);
+    return theHint;
+}
+void Cheats_TravelToGreatWall(LawnApp* theApp)
+{    if (theApp == nullptr || theApp->mPlayerInfo == nullptr)
         return;
     bool aFirst = !Cheats_GreatWallOpen(theApp);
     SetGreatWallBit(theApp, GW_OPEN, true);
@@ -441,6 +559,10 @@ static const char* ChallengeName(int theType)
     case CHALLENGE_DINO_MARSH:      return "Dino Marsh";
     case CHALLENGE_GREAT_WALL:      return "Great Wall";
     case CHALLENGE_CUSTOM_MAP:      return "Custom Map";
+    case CHALLENGE_HOLIDAY_BLIZZARD: return "Blizzard";
+    case CHALLENGE_HOLIDAY_PLANTOWEEN: return "Plant-o-ween";
+    case CHALLENGE_HOLIDAY_FOOD_FIGHT: return "Food Fight";
+    case CHALLENGE_HOLIDAY_APRIL_FOOLS: return "April Fools";
     default:                        return "";
     }
 }
@@ -465,7 +587,8 @@ bool Cheats_BlocksZombieSpawning()
     // Sky 5: no waves at all, every zombie comes from the dragon
     return Cheats_IsSandbox() || gChallenge.mType == CHALLENGE_REBELLION || gChallenge.mDragonDefeated || Cheats_ExtraLevel() == 5 ||
         Cheats_JurassicLevel() == 5 ||   // PvZ 1.5: the Jurassic Marsh 5 Zombot calls in its own zombies
-        Cheats_GreatWallLevel() == 5;    // and Dr. Zomboss on Great Wall 5
+        Cheats_GreatWallLevel() == 5 ||  // and Dr. Zomboss on Great Wall 5
+        CustomMaps_Rule(GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_9);   // v2.69: an I, Zombie map
 }
 
 bool Cheats_DragonDefeated()
@@ -499,8 +622,148 @@ bool Cheats_NoPlantFoodWakeUp()
     return gChallenge.mType == CHALLENGE_SLEEP_DEPRIVED;
 }
 
+// PvZ 1.5 (v2.63): April Fools: every Conehead wears 10 cones and every Buckethead 20 buckets, each with its own health
+static const int APRIL_CONES = 10, APRIL_BUCKETS = 20;
+static void MakeAprilStack(Zombie* theZombie)   // v2.65: also for the Sandbox's 10 CONE and 20 BUCKET
+{
+    if (theZombie == nullptr || theZombie->mAprilStack > 0)
+        return;
+    if (theZombie->mZombieType == ZombieType::ZOMBIE_TRAFFIC_CONE)
+        theZombie->mAprilStack = APRIL_CONES;
+    else if (theZombie->mZombieType == ZombieType::ZOMBIE_PAIL)
+        theZombie->mAprilStack = APRIL_BUCKETS;
+    else
+        return;
+    theZombie->mHelmHealth *= theZombie->mAprilStack;
+    theZombie->mHelmMaxHealth = theZombie->mHelmHealth;
+}
+static void AprilFoolsZombie(Zombie* theZombie)
+{
+    if (gChallenge.mType != CHALLENGE_HOLIDAY_APRIL_FOOLS || !theZombie->IsOnBoard())
+        return;
+    MakeAprilStack(theZombie);
+}
+
+// v2.68: a Magnet-shroom can't lift 20 buckets. It tugs for a second (the pile shakes), then the whole pile
+// flies off the zombie at it and crushes it and the plant behind it.
+static const int APRIL_PULL_TICKS = 100, APRIL_FLY_TICKS = 40;
+
+bool Cheats_AprilMagnetTry(Plant* theMagnet, Zombie* theZombie)
+{
+    if (theZombie->mAprilStack <= 1 || theZombie->mHelmType != HelmType::HELMTYPE_PAIL || theZombie->mHelmHealth <= 0)
+        return false;
+    theZombie->mAprilPull = APRIL_PULL_TICKS;
+    theZombie->mAprilPullPlant = static_cast<PlantID>(theMagnet->mBoard->mPlants.DataArrayGetID(theMagnet));
+    theZombie->mAprilCrushCol = theMagnet->mPlantCol;
+    theZombie->mAprilCrushRow = theMagnet->mRow;
+    return true;
+}
+
+static int AprilPiecesLeft(Zombie* theZombie)
+{
+    if (theZombie->mAprilStack <= 0 || theZombie->mHelmMaxHealth <= 0)
+        return 0;
+    int aPer = std::max(1, theZombie->mHelmMaxHealth / theZombie->mAprilStack);
+    return std::clamp((theZombie->mHelmHealth + aPer - 1) / aPer, 1, theZombie->mAprilStack);
+}
+
+void Cheats_UpdateAprilPull(Zombie* theZombie)
+{
+    Board* aBoard = theZombie->mBoard;
+    if (aBoard == nullptr || (theZombie->mAprilPull <= 0 && theZombie->mAprilFly <= 0))
+        return;
+    if (theZombie->mAprilPull > 0)
+    {
+        Plant* aMagnet = aBoard->mPlants.DataArrayTryToGet(static_cast<unsigned int>(theZombie->mAprilPullPlant));
+        if (aMagnet == nullptr || aMagnet->mDead || theZombie->IsDeadOrDying() || theZombie->mHelmType != HelmType::HELMTYPE_PAIL)
+        {
+            theZombie->mAprilPull = 0;   // the magnet or the pile is gone: never mind
+            return;
+        }
+        if (--theZombie->mAprilPull > 0)
+            return;
+        // it can't hold on: the pile comes off and flies at the magnet
+        float aX = theZombie->mPosX + 60.0f, aY = theZombie->mPosY;
+        theZombie->GetTrackPosition("anim_bucket", aX, aY);
+        theZombie->mAprilFlyPieces = AprilPiecesLeft(theZombie);
+        theZombie->mAprilFlyDX = aMagnet->mX + 20.0f - aX;
+        theZombie->mAprilFlyDY = aMagnet->mY + 10.0f - aY;
+        theZombie->mHelmHealth = 0;
+        theZombie->mHelmType = HelmType::HELMTYPE_NONE;
+        theZombie->ReanimShowPrefix("anim_bucket", RENDER_GROUP_HIDDEN);
+        theZombie->ReanimShowPrefix("anim_hair", RENDER_GROUP_NORMAL);
+        theZombie->mAprilFly = APRIL_FLY_TICKS;
+        theZombie->mApp->PlayFoley(FoleyType::FOLEY_MAGNETSHROOM);
+        return;
+    }
+    if (--theZombie->mAprilFly > 0)
+        return;
+    // CRASH: the magnet and the plant behind it are flattened
+    for (Plant* aPlant : aBoard->mPlants)
+    {
+        if (aPlant->mDead || aPlant->mRow != theZombie->mAprilCrushRow)
+            continue;
+        if (aPlant->mPlantCol == theZombie->mAprilCrushCol || aPlant->mPlantCol == theZombie->mAprilCrushCol - 1)
+            aPlant->Die();
+    }
+    theZombie->mApp->PlaySample(SOUND_GARGANTUAR_THUMP);
+    aBoard->ShakeBoard(1, 4);
+    theZombie->mAprilFlyPieces = 0;
+}
+
+void Cheats_DrawAprilStack(Zombie* theZombie, Reanimation* theBodyReanim, Graphics* g)
+{
+    if (theZombie->mAprilFly > 0 && theZombie->mAprilFlyPieces > 0 && theBodyReanim != nullptr && theBodyReanim->TrackExists("anim_bucket"))
+    {
+        // v2.68: the whole pile in the air, arcing over to the magnet
+        int aIndex = theBodyReanim->FindTrackIndex("anim_bucket");
+        float f = 1.0f - static_cast<float>(theZombie->mAprilFly) / APRIL_FLY_TICKS;
+        float aStep = 17.0f * theBodyReanim->mOverlayMatrix.m11;
+        float aOldX = theBodyReanim->mOverlayMatrix.m02, aOldY = theBodyReanim->mOverlayMatrix.m12;
+        float aBaseX = aOldX + theZombie->mAprilFlyDX * f, aBaseY = aOldY + theZombie->mAprilFlyDY * f - sinf(f * 3.14159f) * 90.0f;
+        PvzpTriangleGroup aGroup;
+        for (int i = 0; i < theZombie->mAprilFlyPieces; i++)
+        {
+            theBodyReanim->mOverlayMatrix.m02 = aBaseX;
+            theBodyReanim->mOverlayMatrix.m12 = aBaseY - aStep * i;
+            theBodyReanim->DrawTrack(g, aIndex, RENDER_GROUP_NORMAL, &aGroup);
+            aGroup.DrawGroup(g);
+        }
+        theBodyReanim->mOverlayMatrix.m02 = aOldX;
+        theBodyReanim->mOverlayMatrix.m12 = aOldY;
+        return;
+    }
+    if (theZombie->mAprilStack <= 1 || theZombie->mHelmHealth <= 0 || theZombie->mHelmMaxHealth <= 0 || theBodyReanim == nullptr)
+        return;
+    bool aCone = theZombie->mHelmType == HelmType::HELMTYPE_TRAFFIC_CONE;
+    if (!aCone && theZombie->mHelmType != HelmType::HELMTYPE_PAIL)
+        return;
+    const char* aTrack = aCone ? "anim_cone" : "anim_bucket";
+    if (!theBodyReanim->TrackExists(aTrack))
+        return;
+    int aIndex = theBodyReanim->FindTrackIndex(aTrack);
+    // one piece falls off for every piece's worth of health lost
+    int aPer = theZombie->mHelmMaxHealth / theZombie->mAprilStack;
+    int aLeft = std::clamp((theZombie->mHelmHealth + aPer - 1) / aPer, 1, theZombie->mAprilStack);
+    float aStep = (aCone ? 13.0f : 17.0f) * theBodyReanim->mOverlayMatrix.m11;   // how far up each one sits (a guess)
+    float aOldY = theBodyReanim->mOverlayMatrix.m12, aOldX = theBodyReanim->mOverlayMatrix.m02;
+    PvzpTriangleGroup aGroup;
+    for (int i = 1; i < aLeft; i++)
+    {
+        // v2.68: while a magnet tugs, the pile wobbles, more at the top
+        float aWobble = theZombie->mAprilPull > 0 ? sinf(theZombie->mAprilPull * 0.9f + i * 0.5f) * i * 0.6f : 0.0f;
+        theBodyReanim->mOverlayMatrix.m02 = aOldX + aWobble;
+        theBodyReanim->mOverlayMatrix.m12 = aOldY - aStep * i;
+        theBodyReanim->DrawTrack(g, aIndex, RENDER_GROUP_NORMAL, &aGroup);
+        aGroup.DrawGroup(g);
+    }
+    theBodyReanim->mOverlayMatrix.m02 = aOldX;
+    theBodyReanim->mOverlayMatrix.m12 = aOldY;
+}
+
 void Cheats_OnZombieInit(Zombie* theZombie)
 {
+    AprilFoolsZombie(theZombie);
     if (gChallenge.mType != CHALLENGE_GIGA_GATHERING || !theZombie->IsOnBoard())
         return;
     theZombie->mBodyHealth *= 2;    theZombie->mBodyMaxHealth *= 2;
@@ -634,7 +897,7 @@ static void StartChallenge(LawnApp* theApp)
 {
     theApp->KillGameSelector();
     ResetChallengeBoardState();
-    theApp->mGameMode = GameMode::GAMEMODE_ADVENTURE;
+    theApp->mGameMode = gChallenge.mType == CHALLENGE_CUSTOM_MAP ? static_cast<GameMode>(CustomMaps_PlayGameMode()) : GameMode::GAMEMODE_ADVENTURE;   // v2.69: I, Zombie maps
     theApp->NewGame();     // not PreNewGame: that would erase the real Adventure save
 }
 
@@ -642,7 +905,7 @@ bool Cheats_RestartChallenge(LawnApp* theApp, GameMode theGameMode)
 {
     if (gChallenge.mType == CHALLENGE_NONE)
         return false;
-    if (theGameMode != GameMode::GAMEMODE_ADVENTURE)
+    if (theGameMode != GameMode::GAMEMODE_ADVENTURE && !(gChallenge.mType == CHALLENGE_CUSTOM_MAP && theGameMode == CustomMaps_PlayGameMode()))
     {
         gChallenge = ModChallengeState();
         return false;
@@ -652,7 +915,77 @@ bool Cheats_RestartChallenge(LawnApp* theApp, GameMode theGameMode)
 }
 
 static bool SkyCityBeaten(LawnApp* theApp);
+static void CheckHolidayUnlock(LawnApp* theApp);
 
+// PvZ 1.5 holiday specials (v2.22+): each opens for good once the game is played in its month
+static const int PURCHASE_HOLIDAY = 71;          // the unlock-flags slot (air zombies, dinosaurs, achievements...)
+struct HolidayDef
+{
+    int         mType;          // CHALLENGE_HOLIDAY_*
+    const char* mName;
+    const char* mInfo;
+    const char* mMonthName;
+    int         mMonth;         // tm_mon: 0 January .. 11 December
+    int         mSlot;          // the mPurchases slot its unlock bit is in (71 was full by v2.31)
+    uint32_t    mBit;
+    int         mLevel;         // the Adventure level it's played on
+};
+static const HolidayDef kHolidays[] = {
+    { CHALLENGE_HOLIDAY_BLIZZARD,   "BLIZZARD",     "Dr. Zomboss on a snowy roof, in a blizzard",       "DECEMBER", 11, 71, 4096,     50 },   // 5-10
+    { CHALLENGE_HOLIDAY_PLANTOWEEN, "PLANT-O-WEEN", "A spooky conveyor belt night, lost in the fog",    "OCTOBER",  9,  71, 1u << 30, 20 },   // 2-10, with fog (v2.27)
+    { CHALLENGE_HOLIDAY_FOOD_FIGHT, "FOOD FIGHT",   "A Thanksgiving conveyor belt of pults and Squash", "NOVEMBER", 10, 78, 512,      10 },   // 1-10 (v2.31)
+    { CHALLENGE_HOLIDAY_APRIL_FOOLS, "APRIL FOOLS", "Coneheads with 10 cones, Bucketheads with 20 buckets!", "APRIL", 3, 78, 8192, 9 },   // 1-9 (v2.63)
+};
+
+// v2.70: Blizzard Survival / Endless are the Roof survival game modes with this flag on
+static bool gBlizzardSurvival = false;
+void Cheats_StartBlizzardSurvival(LawnApp* theApp, bool theEndless)
+{
+    gBlizzardSurvival = true;   // from page 2 of the Survival screen
+    theApp->PreNewGame(theEndless ? GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_5 : GameMode::GAMEMODE_SURVIVAL_NORMAL_STAGE_5, false);
+}
+bool Cheats_BlizzardSurvival()
+{
+    LawnApp* aApp = static_cast<LawnApp*>(gSexyAppBase);
+    return gBlizzardSurvival && aApp && (aApp->mGameMode == GameMode::GAMEMODE_SURVIVAL_NORMAL_STAGE_5 ||
+        aApp->mGameMode == GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_5);
+}
+static constexpr int NUM_HOLIDAYS = static_cast<int>(sizeof(kHolidays) / sizeof(kHolidays[0]));
+static bool HolidayUnlocked(LawnApp* theApp, int theHoliday)
+{
+    return theApp->mPlayerInfo && (theApp->mPlayerInfo->mPurchases[kHolidays[theHoliday].mSlot] & kHolidays[theHoliday].mBit) != 0;
+}
+static bool HolidayBlizzardUnlocked(LawnApp* theApp) { return HolidayUnlocked(theApp, 0); }
+
+bool Cheats_IsPlantoween()
+{
+    return gChallenge.mType == CHALLENGE_HOLIDAY_PLANTOWEEN;
+}
+bool Cheats_IsFoodFight()
+{
+    return gChallenge.mType == CHALLENGE_HOLIDAY_FOOD_FIGHT;
+}
+
+// v2.28: the Ghost Pepper, won by beating Plant-o-ween (the last free bit of slot 71)
+static const uint32_t GHOST_PEPPER_BIT = 1u << 31;
+bool Cheats_GhostPepperUnlocked(LawnApp* theApp)
+{
+    return theApp->mPlayerInfo && (theApp->mPlayerInfo->mPurchases[PURCHASE_HOLIDAY] & GHOST_PEPPER_BIT) != 0;
+}
+
+// v2.64: the Applejack Shooter, won by beating April Fools (slot 78 bit 16384)
+static const uint32_t APPLEJACK_BIT = 16384;
+bool Cheats_ApplejackUnlocked(LawnApp* theApp)
+{
+    return theApp->mPlayerInfo && (theApp->mPlayerInfo->mPurchases[78] & APPLEJACK_BIT) != 0;
+}
+
+// v2.32: the Cornucopia-pult, won by beating Food Fight (slot 78 bit 1024)
+static const uint32_t CORNUCOPIA_BIT = 1024;
+bool Cheats_CornucopiaUnlocked(LawnApp* theApp)
+{
+    return theApp->mPlayerInfo && (theApp->mPlayerInfo->mPurchases[78] & CORNUCOPIA_BIT) != 0;
+}
 // ---- Extra Levels: a sky world that starts easy (like the first level of a world) and ramps up ----
 static const int NUM_EXTRA_LEVELS = 5;
 static const int PURCHASE_EXTRA_LEVELS_BEATEN = 67;   // mPurchases slot: how many extra levels are beaten
@@ -731,10 +1064,58 @@ int Cheats_SkyZombiePoints(int thePoints)
     return thePoints;
 }
 
+// PvZ 1.5 (v2.67): a challenge that gives a new plant drops its seed packet and shows it on the award screen,
+// like a new plant in Adventure
+static SeedType gModAwardSeed = SeedType::SEED_NONE;
+static std::string gModAwardMessage;
+static const char* gModAwardTitle = "CHALLENGE COMPLETE!";
+
+SeedType Cheats_WinSeed(LawnApp* theApp)
+{
+    if (theApp == nullptr || theApp->mPlayerInfo == nullptr || gChallenge.mType == CHALLENGE_NONE)
+        return SeedType::SEED_NONE;
+    if (gChallenge.mWorld != CHALLENGE_NONE && gChallenge.mWorld != gChallenge.mType)
+        return SeedType::SEED_NONE;   // a challenge played on an Extra Level gives no Extra Level rewards
+    if (gChallenge.mType == CHALLENGE_SKY_STORM)
+    {
+        int aLevel = std::clamp(gChallenge.mExtraLevel, 1, NUM_EXTRA_LEVELS);
+        static const int kItems[4] = { STORE_ITEM_PLANT_SKYSHOOTER, STORE_ITEM_PLANT_SPINAPPLE, STORE_ITEM_PLANT_MOON_BEAN, STORE_ITEM_PLANT_SKY_POT };
+        static const SeedType kSeeds[4] = { SeedType::SEED_SKYSHOOTER, SeedType::SEED_SPINAPPLE, SeedType::SEED_MOON_BEAN, SeedType::SEED_SKY_POT };
+        return aLevel <= 4 && theApp->mPlayerInfo->mPurchases[kItems[aLevel - 1]] == 0 ? kSeeds[aLevel - 1] : SeedType::SEED_NONE;
+    }
+    if (Cheats_GreatWallLevel() > 0)
+        return SeedType::SEED_NONE;
+    if (int aLevel = Cheats_JurassicLevel(); aLevel >= 1 && aLevel <= 4)
+    {
+        static const SeedType kSeeds[4] = { SeedType::SEED_PRIMAL_SUNFLOWER, SeedType::SEED_PRIMAL_PEASHOOTER, SeedType::SEED_PRIMAL_POTATOMINE, SeedType::SEED_PERFUME_SHROOM };
+        return Cheats_JurassicBeaten(theApp) < aLevel ? kSeeds[aLevel - 1] : SeedType::SEED_NONE;
+    }
+    if (gChallenge.mType == CHALLENGE_HOLIDAY_PLANTOWEEN && !Cheats_GhostPepperUnlocked(theApp))
+        return SeedType::SEED_GHOST_PEPPER;
+    if (gChallenge.mType == CHALLENGE_HOLIDAY_FOOD_FIGHT && !Cheats_CornucopiaUnlocked(theApp))
+        return SeedType::SEED_CORNUCOPIA_PULT;
+    if (gChallenge.mType == CHALLENGE_HOLIDAY_APRIL_FOOLS && !Cheats_ApplejackUnlocked(theApp))
+        return SeedType::SEED_APPLEJACK_SHOOTER;
+    return SeedType::SEED_NONE;
+}
+
+SeedType Cheats_ModAwardSeed()
+{
+    return gModAwardSeed;
+}
+
+void Cheats_ModAwardDone(LawnApp* theApp)
+{
+    gModAwardSeed = SeedType::SEED_NONE;
+    theApp->ShowGameSelector();   // leaves the challenge
+    theApp->DoDialog(20102, true, gModAwardTitle, gModAwardMessage, "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
+}
+
 bool Cheats_FinishChallenge(LawnApp* theApp)
 {
     if (gChallenge.mType == CHALLENGE_NONE)
         return false;
+    SeedType aWonSeed = Cheats_WinSeed(theApp);   // v2.67: before the rewards below are saved
 
     std::string aMessage;
     if (gChallenge.mType == CHALLENGE_CUSTOM_MAP)
@@ -858,9 +1239,57 @@ bool Cheats_FinishChallenge(LawnApp* theApp)
         aMessage = aFirst ? "You beat Dino Marsh! You unlocked JURASSIC MARSH in EXTRA LEVELS, and the Marsh map in Sandbox." :
             "You beat Dino Marsh!";
     }
+    else if (gChallenge.mType == CHALLENGE_HOLIDAY_BLIZZARD)
+    {
+        // PvZ 1.5 (v2.26): the first win gives the ice Snow Pea skin
+        bool aSkin = theApp->mPlayerInfo && !Cheats_SnowPeaSkinUnlocked(theApp);
+        if (aSkin)
+            SetGreatWallBit(theApp, SP_SKIN | SP_SKIN_ON, true);
+        aMessage = aSkin ? "You beat Dr. Zomboss in the Blizzard! You unlocked a SKIN for the Snow Pea! Check out the Almanac!" :
+            "You beat Dr. Zomboss in the Blizzard!";
+    }
+    else if (gChallenge.mType == CHALLENGE_HOLIDAY_PLANTOWEEN)
+    {
+        // v2.28: the first win gives the Ghost Pepper
+        bool aNew = theApp->mPlayerInfo && !Cheats_GhostPepperUnlocked(theApp);
+        if (aNew)
+        {
+            theApp->mPlayerInfo->mPurchases[PURCHASE_HOLIDAY] |= GHOST_PEPPER_BIT;
+            theApp->mPlayerInfo->SaveDetails();
+        }
+        aMessage = aNew ? "You survived Plant-o-ween! Happy Halloween! You won the GHOST PEPPER! Check out the Almanac!" :
+            "You survived Plant-o-ween! Happy Halloween!";
+    }
+    else if (gChallenge.mType == CHALLENGE_HOLIDAY_FOOD_FIGHT)
+    {
+        // v2.32: the first win gives the Cornucopia-pult
+        bool aNew = theApp->mPlayerInfo && !Cheats_CornucopiaUnlocked(theApp);
+        if (aNew)
+            SetGreatWallBit(theApp, CORNUCOPIA_BIT, true);
+        aMessage = aNew ? "You won the Food Fight! Happy Thanksgiving! You won the CORNUCOPIA-PULT! Check out the Almanac!" :
+            "You won the Food Fight! Happy Thanksgiving!";
+    }
+    else if (gChallenge.mType == CHALLENGE_HOLIDAY_APRIL_FOOLS)
+    {
+        // v2.64: the first win gives the Applejack Shooter
+        bool aNew = theApp->mPlayerInfo && !Cheats_ApplejackUnlocked(theApp);
+        if (aNew)
+            SetGreatWallBit(theApp, APPLEJACK_BIT, true);
+        aMessage = aNew ? "You knocked over every cone and bucket! Happy April Fools! You won the APPLEJACK SHOOTER! Check out the Almanac!" :
+            "You knocked over every cone and bucket! Happy April Fools!";
+    }
     else
         aMessage = std::format("You beat {} on level {}-{}!", ChallengeName(gChallenge.mType), (gChallenge.mLevel - 1) / 10 + 1, (gChallenge.mLevel - 1) % 10 + 1);
+    aMessage += Badges_OnChallengeWon(theApp, gChallenge.mType);   // PvZ 1.5 (v2.24): badges earned by this win
     theApp->KillBoard();          // challenge still active, so the real Adventure save is left alone
+    if (aWonSeed != SeedType::SEED_NONE)
+    {
+        // v2.67: the NEW PLANT screen first, like Adventure; its button goes on to the message
+        gModAwardSeed = aWonSeed;
+        gModAwardMessage = aMessage;
+        theApp->ShowAwardScreen(AwardType::AWARD_MOD_PLANT, false);
+        return true;
+    }
     theApp->ShowGameSelector();   // leaves the challenge
     theApp->DoDialog(20102, true, gChallenge.mType == CHALLENGE_CUSTOM_MAP ? "MAP COMPLETE!" : "CHALLENGE COMPLETE!", aMessage, "[DIALOG_BUTTON_OK]", Dialog::BUTTONS_FOOTER);
     return true;
@@ -873,6 +1302,7 @@ void Cheats_LeaveChallenge(LawnApp* theApp)
     gChallenge.mLevel = 0;
     gChallenge.mExtraLevel = 0;
     gChallenge.mWorld = CHALLENGE_NONE;
+    gBlizzardSurvival = false;    // v2.70
     ResetChallengeBoardState();   // no health bars or ship left over for the next game
     DinoMarsh_Reset();
     CustomMaps_SetPlaying(false);   // PvZ 1.5
@@ -1138,7 +1568,7 @@ bool Cheats_SkyStorm()
 
 bool Cheats_MushroomsAwake()
 {
-    return Cheats_SkyStorm();
+    return Cheats_SkyStorm() || Cheats_SandboxWeather() == WEATHER_STORM || Cheats_SandboxWeather() == WEATHER_STORMY_NIGHT;   // PvZ 1.5: a Sandbox storm too
 }
 
 static void UpdateSkyCity(Board* theBoard)
@@ -1626,12 +2056,13 @@ static void DrawRebellionBars(Board* theBoard, Graphics* g)
 static const Rect kArrowRect(24, 252, 176, 46);
 
 static void RequestMapEditor(LawnApp* theApp, const CustomMap& theMap);   // PvZ 1.5: Custom Maps
+static int gPresetLevel = 0;   // v2.36: a NEW MAP copied from this Adventure level: its waves are filled in once the editor's board exists
 static bool PlayCustomMap(LawnApp* theApp, const std::string& theName);
 
 class MoreMenuWidget : public Widget
 {
 public:
-    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC, PAGE_GREAT_WALL, PAGE_CUSTOM, PAGE_MAP_EDIT, PAGE_MAP_PLAY };
+    enum Page { PAGE_MAIN, PAGE_CHALLENGES, PAGE_LEVELS, PAGE_EXTRA, PAGE_JURASSIC, PAGE_GREAT_WALL, PAGE_CUSTOM, PAGE_MAP_EDIT, PAGE_MAP_PLAY, PAGE_HOLIDAY, PAGE_MAP_PRESET };   // v2.36: PAGE_MAP_PRESET, what a NEW MAP starts from   // PvZ 1.5 (v2.23): PAGE_HOLIDAY, the holiday specials
     // PvZ 1.5: Custom Maps. PAGE_CUSTOM picks MAP EDITOR or MAP PLAYER, then a list of the saved maps
     static bool IsMapListPage(int thePage) { return thePage == PAGE_MAP_EDIT || thePage == PAGE_MAP_PLAY; }
     static Rect CustomButton(int i) { return Rect(250, 175 + i * 120, 300, 70); }
@@ -1639,6 +2070,18 @@ public:
     static Rect MapRow(int i) { return Rect(170, 160 + i * 48, 400, 42); }
     static Rect MapDelete(int i) { return Rect(576, 160 + i * 48, 56, 42); }
     static Rect NewMapRect() { return Rect(250, 104, 300, 46); }
+    static Rect PresetBlankRect() { return Rect(160, 104, 236, 46); }   // v2.36
+    static Rect PresetSnowRect()  { return Rect(404, 104, 236, 46); }
+    std::string FreeMapName(const std::string& theBase) const
+    {
+        for (int n = 1; n < 1000; n++)
+        {
+            std::string aName = n == 1 ? theBase : std::format("{} {}", theBase, n);
+            if (std::find(mMaps.begin(), mMaps.end(), aName) == mMaps.end())
+                return aName;
+        }
+        return theBase;
+    }
     static Rect MapPrevRect() { return Rect(162, 116, 48, 30); }
     static Rect MapNextRect() { return Rect(590, 116, 48, 30); }
     std::vector<std::string> mMaps;
@@ -1660,8 +2103,9 @@ public:
     static constexpr int kNumExtraLevels = 5;
     static Rect ExtraLevelButton(int i) { return Rect(170, 158 + i * 60, 460, 54); }
     bool HasExtraButton() const { return SkyCityBeaten(mApp) || DinoMarshBeaten(mApp) || Cheats_GreatWallOpen(mApp); }
-    int NumMainButtons() const { return HasExtraButton() ? 4 : 3; }
-    int MainKind(int i) const { return !HasExtraButton() && i >= 2 ? i + 1 : i; }   // 0 Sandbox, 1 Challenges, 2 Extra Levels, 3 Custom Maps
+    int NumMainButtons() const { return HasExtraButton() ? 6 : 5; }
+    int MainKind(int i) const { return !HasExtraButton() && i >= 2 ? i + 1 : i; }   // 0 Sandbox, 1 Challenges, 2 Extra Levels, 3 Custom Maps, 4 Holiday Specials, 5 Crazy Dave's Street (v2.48)
+    static constexpr int kNumHolidays = NUM_HOLIDAYS;   // v2.23: Blizzard (December); v2.27: Plant-o-ween (October)
     bool ExtraTabOpen(int i) const { return i == 0 ? SkyCityBeaten(mApp) : i == 1 ? DinoMarshBeaten(mApp) : Cheats_GreatWallOpen(mApp); }
     static Rect JurassicLevelButton(int i) { return Rect(150, 150 + i * 56, 500, 52); }
 
@@ -1677,12 +2121,14 @@ public:
     static Rect BackRect()       { return Rect(300, 462, 200, 48); }
     Rect MainButton(int i) const
     {
-        if (NumMainButtons() == 4)
-            return Rect(250, 158 + i * 74, 300, 52);
-        return Rect(250, 160 + i * 96, 300, 66);
+        if (NumMainButtons() == 6)   // v2.48
+            return Rect(250, 140 + i * 53, 300, 36);
+        if (NumMainButtons() == 5)
+            return Rect(250, 146 + i * 60, 300, 42);
+        return Rect(250, 158 + i * 74, 300, 52);
     }
     static Rect ChallengeButton(int i) { return Rect(144 + (i % 3) * 172, 152 + (i / 3) * 98, 166, 92); }
-    static constexpr int kNumChallenges = CHALLENGE_SKY_CITY + 1;   // the cards (Extra Levels have their own page), Dino Marsh last
+    static constexpr int kNumChallenges = CHALLENGE_SKY_CITY + 1;   // the cards (Extra Levels have their own page), Dino Marsh last (holiday specials: PAGE_HOLIDAY)
     // the challenge on card i (they're in enum order, except Dino Marsh comes after the Extra Levels' entry)
     static int CardType(int i) { return i + 1 <= CHALLENGE_SKY_CITY ? i + 1 : CHALLENGE_DINO_MARSH; }
     static constexpr int kCardsPerPage = 9;
@@ -1818,6 +2264,83 @@ public:
         case CHALLENGE_DINO_MARSH:
             DinoMarsh_DrawIcon(&aG, x, y);
             break;
+        case CHALLENGE_HOLIDAY_FOOD_FIGHT:
+        {
+            // v2.31: a pumpkin pie and a melon on an autumn orange sky
+            g->SetColor(Color(230, 140, 60));
+            g->FillRect(x, y, 52, 54);
+            g->SetColor(Color(120, 190, 70));   // a melon
+            g->FillRect(x + 28, y + 6, 18, 16);
+            g->SetColor(Color(70, 130, 40));
+            g->FillRect(x + 31, y + 9, 3, 10);
+            g->FillRect(x + 38, y + 9, 3, 10);
+            g->SetColor(Color(200, 150, 80));   // pie crust
+            g->FillRect(x + 5, y + 30, 42, 16);
+            g->SetColor(Color(215, 110, 30));   // pumpkin filling
+            g->FillRect(x + 9, y + 26, 34, 10);
+            g->SetColor(Color(255, 245, 225));  // whipped cream
+            g->FillRect(x + 22, y + 21, 8, 6);
+            break;
+        }
+        case CHALLENGE_HOLIDAY_APRIL_FOOLS:
+        {
+            // v2.63: a tall pile of orange cones and a pile of buckets on a sky
+            g->SetColor(Color(130, 200, 255));
+            g->FillRect(x, y, 52, 54);
+            for (int i = 0; i < 6; i++)
+            {
+                g->SetColor(i % 2 ? Color(255, 150, 40) : Color(240, 110, 20));
+                g->FillRect(x + 8 + i, y + 46 - i * 7, 14 - i * 2, 7);
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                g->SetColor(i % 2 ? Color(200, 200, 210) : Color(150, 150, 165));
+                g->FillRect(x + 30, y + 47 - i * 6, 16, 6);
+            }
+            break;
+        }
+        case CHALLENGE_HOLIDAY_PLANTOWEEN:
+        {
+            // a jack-o'-lantern under a purple moon
+            g->SetColor(Color(45, 20, 70));
+            g->FillRect(x, y, 52, 54);
+            g->SetColor(Color(230, 220, 255));
+            g->FillRect(x + 36, y + 5, 10, 10);
+            g->SetColor(Color(240, 130, 30));
+            g->FillRect(x + 10, y + 22, 32, 26);
+            g->FillRect(x + 7, y + 27, 38, 16);
+            g->SetColor(Color(70, 140, 40));
+            g->FillRect(x + 24, y + 16, 4, 7);
+            g->SetColor(Color(255, 230, 80));
+            g->FillRect(x + 15, y + 28, 6, 5);
+            g->FillRect(x + 31, y + 28, 6, 5);
+            g->FillRect(x + 15, y + 38, 22, 3);
+            g->FillRect(x + 19, y + 41, 3, 2);
+            g->FillRect(x + 30, y + 41, 3, 2);
+            break;
+        }
+        case CHALLENGE_HOLIDAY_BLIZZARD:
+        {
+            // a snowman under falling snow
+            g->SetColor(Color(30, 40, 90));
+            g->FillRect(x, y, 52, 54);
+            g->SetColor(Color(245, 250, 255));
+            g->FillRect(x + 16, y + 30, 20, 18);
+            g->FillRect(x + 19, y + 16, 14, 14);
+            g->SetColor(Color(20, 20, 20));
+            g->FillRect(x + 22, y + 20, 2, 2);
+            g->FillRect(x + 28, y + 20, 2, 2);
+            g->FillRect(x + 25, y + 35, 2, 2);
+            g->FillRect(x + 25, y + 41, 2, 2);
+            g->SetColor(Color(255, 140, 40));
+            g->FillRect(x + 25, y + 24, 6, 2);
+            g->SetColor(Color(200, 40, 40));
+            g->FillRect(x + 18, y + 29, 16, 3);
+            g->SetColor(Color(255, 255, 255));
+            for (int k = 0; k < 9; k++)
+                g->FillRect(x + 3 + (k * 17) % 46, y + 3 + (k * 11) % 26, 2, 2);
+            break;
+        }
         case CHALLENGE_GOOD_CHOICE:
             aG.mScaleX = aG.mScaleY = 0.26f;
             aCache->DrawCachedPlant(&aG, x - 2, y + 4, SeedType::SEED_PEASHOOTER, DrawVariation::VARIATION_NORMAL);
@@ -1846,15 +2369,15 @@ public:
         if (mPage == PAGE_MAIN)
         {
             PvzpDrawString(g, "MORE", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
-            const char* aNames[4] = { "SANDBOX", "CHALLENGES", "EXTRA LEVELS", "CUSTOM MAPS" };
-            const char* aInfo[4] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Sky City, Jurassic Marsh and Great Wall",
-                "Make your own levels and play them" };
+            const char* aNames[6] = { "SANDBOX", "CHALLENGES", "EXTRA LEVELS", "CUSTOM MAPS", "HOLIDAY SPECIALS", "CRAZY DAVE'S STREET" };
+            const char* aInfo[6] = { "Build any lawn and spawn any zombie", "Replay Adventure levels with a twist", "Sky City, Jurassic Marsh and Great Wall",
+                "Make your own levels and play them", "Levels that open during the holidays", "Build a street with things from Dave's shop" };
             for (int i = 0; i < NumMainButtons(); i++)
             {
                 Rect aRect = MainButton(i);
                 int aKind = MainKind(i);
                 DrawWoodButton(g, aRect, Over(aRect));
-                PvzpDrawString(g, aNames[aKind], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight / 2 + 11, FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
+                PvzpDrawString(g, aNames[aKind], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight / 2 + 11, NumMainButtons() >= 5 ? FONT_HOUSEOFTERROR20 : FONT_HOUSEOFTERROR28, aCream, DS_ALIGN_CENTER);
                 PvzpDrawString(g, aInfo[aKind], aRect.mX + aRect.mWidth / 2, aRect.mY + aRect.mHeight + 15, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
             }
         }
@@ -1895,8 +2418,7 @@ public:
                 DrawWoodButton(g, aRow, Over(aRow));
                 PvzpDrawString(g, mMaps[aIndex], aRow.mX + 16, aRow.mY + 28, FONT_HOUSEOFTERROR20, aCream, DS_ALIGN_LEFT);
                 PvzpDrawString(g, aEdit ? "EDIT" : "PLAY", aRow.mX + aRow.mWidth - 14, aRow.mY + 27, FONT_BRIANNETOD16, aGold, DS_ALIGN_RIGHT);
-                if (aEdit)
-                {
+                {   // every saved map has an X to delete it (editor and player)
                     Rect aDel = ListDelete(i);
                     DrawWoodButton(g, aDel, Over(aDel));
                     PvzpDrawString(g, "X", aDel.mX + aDel.mWidth / 2, aDel.mY + 30, FONT_HOUSEOFTERROR20, Color(255, 120, 100), DS_ALIGN_CENTER);
@@ -1940,8 +2462,52 @@ public:
             {
             }
         }
-        if (mPage == PAGE_MAIN || mPage == PAGE_CUSTOM || IsMapListPage(mPage))
+        if (mPage == PAGE_MAP_PRESET)
         {
+            // v2.36: what a new map starts from
+            DrawWoodButton(g, PresetBlankRect(), Over(PresetBlankRect()));
+            PvzpDrawString(g, "BLANK (ALL DIRT)", PresetBlankRect().mX + PresetBlankRect().mWidth / 2, PresetBlankRect().mY + 30, FONT_HOUSEOFTERROR16, aCream, DS_ALIGN_CENTER);
+            DrawWoodButton(g, PresetSnowRect(), Over(PresetSnowRect()));
+            PvzpDrawString(g, "SNOWY ROOF", PresetSnowRect().mX + PresetSnowRect().mWidth / 2, PresetSnowRect().mY + 30, FONT_HOUSEOFTERROR16, Color(200, 230, 255), DS_ALIGN_CENTER);
+            for (int aLevel = 0; aLevel < 50; aLevel++)
+            {
+                Rect aRect = LevelButton(aLevel);
+                DrawWoodButton(g, aRect, Over(aRect));
+                PvzpDrawString(g, std::format("{}-{}", aLevel / 10 + 1, aLevel % 10 + 1), aRect.mX + aRect.mWidth / 2, aRect.mY + 28, FONT_BRIANNETOD16, aCream, DS_ALIGN_CENTER);
+            }
+            PvzpDrawString(g, "Or copy an Adventure level: its lawn, waves, sun and conveyor belt.", 400, 425, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
+        }
+        if (mPage == PAGE_MAIN || mPage == PAGE_CUSTOM || IsMapListPage(mPage) || mPage == PAGE_MAP_PRESET)
+        {
+        }
+else if (mPage == PAGE_HOLIDAY)
+        {
+            // PvZ 1.5 (v2.23): the holiday specials, each open once played in its month
+            PvzpDrawString(g, "HOLIDAY SPECIALS", 400, 140, FONT_HOUSEOFTERROR28, aGold, DS_ALIGN_CENTER);
+            for (int i = 0; i < kNumHolidays; i++)
+            {
+                const HolidayDef& aDef = kHolidays[i];
+                Rect aRect = JurassicLevelButton(i);
+                bool aOpen = HolidayUnlocked(mApp, i);
+                DrawWoodButton(g, aRect, aOpen && Over(aRect));
+                DrawChallengeIcon(g, aDef.mType, aRect.mX + 4, aRect.mY - 1);
+                Color aText = aOpen ? aCream : Color(150, 140, 120);
+                PvzpDrawString(g, aDef.mName, aRect.mX + 66, aRect.mY + 22, FONT_HOUSEOFTERROR20, aText, DS_ALIGN_LEFT);
+                PvzpDrawString(g, aDef.mInfo, aRect.mX + 66, aRect.mY + 42, FONT_BRIANNETOD12,
+                    aOpen ? Color(255, 235, 190) : Color(170, 160, 140), DS_ALIGN_LEFT);
+                PvzpDrawString(g, aOpen ? aDef.mMonthName : "LOCKED", aRect.mX + aRect.mWidth - 14, aRect.mY + 22, FONT_BRIANNETOD16,
+                    aOpen ? Color(190, 225, 255) : Color(200, 120, 100), DS_ALIGN_RIGHT);
+                if (!aOpen)
+                {
+                    std::string aMonth = aDef.mMonthName;   // "OCTOBER" -> "October"
+                    for (size_t c = 1; c < aMonth.size(); c++)
+                        aMonth[c] = static_cast<char>(std::tolower(static_cast<unsigned char>(aMonth[c])));
+                    std::string aWhen = std::format("Play in {} to open", aMonth);
+                    PvzpDrawString(g, aWhen, aRect.mX + aRect.mWidth - 14, aRect.mY + 42, FONT_BRIANNETOD12, Color(190, 225, 255), DS_ALIGN_RIGHT);
+                    g->SetColor(Color(0, 0, 0, 100));
+                    g->FillRect(aRect);
+                }
+            }            PvzpDrawString(g, "Play the game during a holiday to open its special for good.", 400, 448, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
         }
         else if (mPage == PAGE_GREAT_WALL)
         {
@@ -2068,6 +2634,12 @@ public:
                 DrawChallengeIcon(g, CardType(i), aRect.mX + 4, aRect.mY + 28);
                 for (int aLine = 0; aLine < 3; aLine++)
                     PvzpDrawString(g, aInfo[i][aLine], aRect.mX + 60 + (aRect.mWidth - 62) / 2, aRect.mY + 44 + aLine * 15, FONT_BRIANNETOD12, Color(255, 235, 190), DS_ALIGN_CENTER);
+                if (CardType(i) == CHALLENGE_HOLIDAY_BLIZZARD && !HolidayBlizzardUnlocked(mApp))
+                {
+                    g->SetColor(Color(0, 0, 0, 160));   // PvZ 1.5: locked until played in December
+                    g->FillRect(aRect);
+                    PvzpDrawString(g, "PLAY IN DECEMBER", aRect.mX + aRect.mWidth / 2, aRect.mY + 56, FONT_BRIANNETOD16, Color(190, 225, 255), DS_ALIGN_CENTER);
+                }
             }
             PvzpDrawString(g, mChallengePage == 0 ? "No lawnmowers in challenges. You pick the level next." : "Sky City and Dino Marsh are their own levels. Beat Sky City to unlock the Sky map in Sandbox.",
                 400, 452, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
@@ -2131,7 +2703,7 @@ public:
             Cheats_CloseMoreMenu(mApp);
         else
         {
-            mPage = mPage == PAGE_LEVELS ? PAGE_CHALLENGES : IsMapListPage(mPage) ? PAGE_CUSTOM : PAGE_MAIN;
+            mPage = mPage == PAGE_LEVELS ? PAGE_CHALLENGES : mPage == PAGE_MAP_PRESET ? PAGE_MAP_EDIT : IsMapListPage(mPage) ? PAGE_CUSTOM : PAGE_MAIN;
             MarkDirty();
         }
     }
@@ -2176,6 +2748,16 @@ public:
                 mApp->PlaySample(SOUND_TAP);
                 mPage = PAGE_CUSTOM;
             }
+            else if (aKind == 4)
+            {
+                mApp->PlaySample(SOUND_TAP);
+                mPage = PAGE_HOLIDAY;
+            }
+            else if (aKind == 5)   // v2.48
+            {
+                mApp->PlaySample(SOUND_TAP);
+                Street_Open(mApp);
+            }
         }
         else if (mPage == PAGE_CUSTOM)
         {
@@ -2193,20 +2775,9 @@ public:
             int aCount = static_cast<int>(mMaps.size());
             if (aEdit && NewMapRect().Contains(x, y))
             {
-                mApp->PlaySample(SOUND_GRAVEBUTTON);
-                CustomMap aMap = CustomMaps_NewMap();
-                // a name not taken yet
-                for (int n = 1; n < 1000; n++)
-                {
-                    std::string aName = n == 1 ? "My Map" : std::format("My Map {}", n);
-                    if (std::find(mMaps.begin(), mMaps.end(), aName) == mMaps.end())
-                    {
-                        aMap.mName = aName;
-                        break;
-                    }
-                }
-                RequestMapEditor(mApp, aMap);
-                Cheats_CloseMoreMenu(mApp);
+                mApp->PlaySample(SOUND_TAP);
+                mPage = PAGE_MAP_PRESET;   // v2.36: pick what it starts from
+                MarkDirty();
                 return;
             }
             if (mMapScroll > 0 && MapPrevRect().Contains(x, y))
@@ -2225,13 +2796,14 @@ public:
                 if (aIndex >= aCount)
                     break;
                 std::string aName = mMaps[aIndex];
-                if (aEdit && ListDelete(i).Contains(x, y))
+                if (ListDelete(i).Contains(x, y))
                 {
-                    if (mApp->LawnMessageBox(20104, "DELETE MAP?", std::format("Delete \"{}\" for good? This can't be undone.", aName).c_str(), "Delete", "Cancel", 2) != 1000)
+                    if (mApp->LawnMessageBox(20104, "DELETE MAP?", std::format("Are you sure you want to delete \"{}\"? It can't be brought back.", aName).c_str(), "Delete", "Cancel", 2) != 1000)
                         return;
                     CustomMaps_Delete(aName);
                     mApp->PlaySample(SOUND_TAP);
-                    OpenMapList(PAGE_MAP_EDIT);
+                    OpenMapList(mPage);
+                    mMapScroll = std::min(mMapScroll, std::max(0, static_cast<int>(mMaps.size()) - 1) / ListRows() * ListRows());
                     MarkDirty();
                     return;
                 }
@@ -2261,6 +2833,55 @@ public:
                 return;
             }
         }
+        else if (mPage == PAGE_MAP_PRESET)
+        {
+            // v2.36: a blank map, the Snowy Roof, or a copy of an Adventure level
+            CustomMap aMap = CustomMaps_NewMap();
+            int aLevel = 0;
+            for (int i = 0; i < 50; i++)
+                if (LevelButton(i).Contains(x, y))
+                    aLevel = i + 1;
+            if (PresetBlankRect().Contains(x, y))
+                aMap.mName = FreeMapName("My Map");
+            else if (PresetSnowRect().Contains(x, y))
+            {
+                for (std::vector<int>& aTile : aMap.mTiles)
+                    aTile.clear();                       // the roof picture, not dirt
+                aMap.mLawn = 9;                          // SANDBOX_SNOW_ROOF_MAP (declared further down)
+                aMap.mWeather = WEATHER_SNOW;
+                aMap.mSkySun = false;                    // a snowy night
+                aMap.mName = FreeMapName("Snowy Roof");
+            }
+            else if (aLevel > 0)
+            {
+                for (std::vector<int>& aTile : aMap.mTiles)
+                    aTile.clear();                       // the level's own lawn
+                int aWorld = (aLevel - 1) / 10;
+                aMap.mLawn = aLevel >= 50 ? 5 : aWorld;
+                aMap.mSun = 50;
+                aMap.mSkySun = aLevel < 50 && (aWorld == 0 || aWorld == 2 || aWorld == 4);   // no sun falls at night
+                aMap.mWaves.clear();                     // filled in from the level once the editor is up
+                if (aLevel % 10 == 0)                    // the x-10 levels are conveyor belts
+                {
+                    static const std::vector<int> kBelts[5] = {
+                        { SEED_PEASHOOTER, SEED_CHERRYBOMB, SEED_WALLNUT, SEED_REPEATER, SEED_POTATOMINE, SEED_SNOWPEA, SEED_CHOMPER },
+                        { SEED_PUFFSHROOM, SEED_FUMESHROOM, SEED_SCAREDYSHROOM, SEED_HYPNOSHROOM, SEED_ICESHROOM, SEED_DOOMSHROOM, SEED_GRAVEBUSTER },
+                        { SEED_LILYPAD, SEED_SQUASH, SEED_THREEPEATER, SEED_TANGLEKELP, SEED_JALAPENO, SEED_SPIKEWEED, SEED_TORCHWOOD, SEED_TALLNUT },
+                        { SEED_PLANTERN, SEED_CACTUS, SEED_BLOVER, SEED_SPLITPEA, SEED_STARFRUIT, SEED_PUMPKINSHELL, SEED_MAGNETSHROOM, SEED_SEASHROOM },
+                        { SEED_FLOWERPOT, SEED_CABBAGEPULT, SEED_KERNELPULT, SEED_MELONPULT, SEED_JALAPENO, SEED_ICESHROOM, SEED_PUMPKINSHELL } };
+                    aMap.mConveyor = true;
+                    aMap.mBelt = kBelts[std::clamp(aWorld, 0, 4)];
+                }
+                aMap.mName = FreeMapName(std::format("Level {}-{}", aWorld + 1, (aLevel - 1) % 10 + 1));
+                gPresetLevel = aLevel;
+            }
+            else
+                return;
+            mApp->PlaySample(SOUND_GRAVEBUTTON);
+            RequestMapEditor(mApp, aMap);
+            Cheats_CloseMoreMenu(mApp);
+            return;
+        }
         else if (IsExtraPage(mPage) && (ExtraTabRect(0).Contains(x, y) || ExtraTabRect(1).Contains(x, y) || ExtraTabRect(2).Contains(x, y)))
         {
             int aTab = ExtraTabRect(0).Contains(x, y) ? 0 : ExtraTabRect(1).Contains(x, y) ? 1 : 2;
@@ -2272,10 +2893,26 @@ public:
             mApp->PlaySample(SOUND_TAP);
             mPage = TabPage(aTab);
         }
+else if (mPage == PAGE_HOLIDAY)
+        {
+            for (int i = 0; i < kNumHolidays; i++)
+            {
+                if (!JurassicLevelButton(i).Contains(x, y))
+                    continue;
+                if (!HolidayUnlocked(mApp, i))
+                {
+                    mApp->PlaySample(SOUND_BUZZER);   // not its month yet
+                    return;
+                }
+                mApp->PlaySample(SOUND_GRAVEBUTTON);
+                gChallenge.mPendingType = kHolidays[i].mType;
+                gChallenge.mPendingLevel = kHolidays[i].mLevel;
+                Cheats_CloseMoreMenu(mApp);
+                return;
+            }        }
         else if (mPage == PAGE_GREAT_WALL)
         {
-            for (int i = 0; i < NUM_GREAT_WALL_LEVELS; i++)
-            {
+            for (int i = 0; i < NUM_GREAT_WALL_LEVELS; i++)            {
                 if (!JurassicLevelButton(i).Contains(x, y))
                     continue;
                 if (i > GreatWallBeaten(mApp))
@@ -2342,6 +2979,20 @@ public:
             {
                 if (ChallengeButton(i % kCardsPerPage).Contains(x, y))
                 {
+                    if (CardType(i) == CHALLENGE_HOLIDAY_BLIZZARD)
+                    {
+                        // PvZ 1.5 (v2.22): the holiday special is one set level: Dr. Zomboss (5-10)
+                        if (!HolidayBlizzardUnlocked(mApp))
+                        {
+                            mApp->PlaySample(SOUND_BUZZER);
+                            return;
+                        }
+                        mApp->PlaySample(SOUND_GRAVEBUTTON);
+                        gChallenge.mPendingType = CHALLENGE_HOLIDAY_BLIZZARD;
+                        gChallenge.mPendingLevel = 50;
+                        Cheats_CloseMoreMenu(mApp);
+                        return;
+                    }
                     if (CardType(i) == CHALLENGE_DINO_MARSH)
                     {
                         // PvZ 1.5: Dino Marsh is one set level on its own map
@@ -2411,6 +3062,12 @@ public:
 };
 
 static MoreMenuWidget* gMoreMenu = nullptr;
+
+void Cheats_FocusMoreMenu(LawnApp* theApp)
+{
+    if (gMoreMenu)
+        theApp->mWidgetManager->SetFocus(gMoreMenu);
+}
 
 void Cheats_CloseMoreMenu(LawnApp* theApp)
 {
@@ -2519,6 +3176,8 @@ enum SandboxObject
     OBJ_MECHASAUR,         // the Jurassic Marsh 5 Zombot: unlocks by beating it
     OBJ_OX_ZOMBOSS,        // PvZ 1.5 Great Wall: Dr. Zomboss as the Ox-Demon King, unlocks by beating Great Wall 5
     OBJ_BRONTO_STOMP,      // the Brontosaurus's foot (Hazards tab): unlocks when you first see it
+    OBJ_CONE_10,           // PvZ 1.5 (v2.65): the April Fools Conehead with 10 cones
+    OBJ_BUCKET_20,         // and the Buckethead with 20 buckets
     OBJ_COUNT,      // end of the zombie bar
     OBJ_RAKE = OBJ_COUNT,  // these live at the end of the plant list instead:
     OBJ_VASE,              // Vasebreaker vase: a random plant or zombie inside
@@ -2528,7 +3187,8 @@ enum SandboxObject
     OBJ_TILE_LAST = OBJ_TILE_FIRST + NUM_TILE_TOOLS - 1,
 };
 static bool IsTileObject(int theObject) { return theObject >= OBJ_TILE_FIRST && theObject <= OBJ_TILE_LAST; }
-static const int SANDBOX_NUM_MAPS = 9;   // the 7th, Sky, unlocks by beating Sky City; the 8th, Marsh, by beating Dino Marsh; the 9th, Wall, by traveling to the Great Wall
+static const int SANDBOX_NUM_MAPS = 10;   // v2.36: the 10th, Snow Roof (Danny's snowy night roof picture)
+static const int SANDBOX_SNOW_ROOF_MAP = 9;   // the 7th, Sky, unlocks by beating Sky City; the 8th, Marsh, by beating Dino Marsh; the 9th, Wall, by traveling to the Great Wall
 static const int SANDBOX_SKY_MAP = 6;
 static const int SANDBOX_MARSH_MAP = 7;
 static const int SANDBOX_GREAT_WALL_MAP = 8;
@@ -2686,6 +3346,8 @@ static std::vector<int> ZombieBarEntries(int theTab)
     aList.push_back(OBJ_BULLY);
     aList.push_back(OBJ_MECHASAUR);
     aList.push_back(OBJ_OX_ZOMBOSS);
+    aList.push_back(OBJ_CONE_10);   // v2.65
+    aList.push_back(OBJ_BUCKET_20);
     return aList;
 }
 
@@ -2714,7 +3376,7 @@ static std::vector<int> PlantBankEntries(int theTab)
     {
         SeedType aSeed = SandboxPlantAt(i);
         // PvZ 1.5: the Jurassic Marsh plants only show once you've won (or bought) them
-        if (aSeed >= SeedType::SEED_PRIMAL_SUNFLOWER && aSeed <= SeedType::SEED_MEGA_CHOMPER && (gLawnApp == nullptr || !gLawnApp->HasSeedType(aSeed)))
+        if (aSeed >= SeedType::SEED_PRIMAL_SUNFLOWER && aSeed <= SeedType::SEED_APPLEJACK_SHOOTER && (gLawnApp == nullptr || !gLawnApp->HasSeedType(aSeed)))
             continue;
         if (IsUpgradeEntry(aSeed) == (theTab == PTAB_UPGRADES))
             aList.push_back(i);
@@ -2743,6 +3405,7 @@ struct SandboxBall
     ReanimationID   mReanimID;
     int             mRow;
     bool            mFire;
+    bool            mGiant = false;   // PvZ 1.5 (v2.21): an ice ball that rolled over snow
 };
 
 struct SandboxVan
@@ -2766,9 +3429,10 @@ static const BackgroundType gSandboxMaps[SANDBOX_NUM_MAPS] = {
     BackgroundType::BACKGROUND_1_DAY,   // Sky: the airship picture is drawn over a day lawn's grid
     BackgroundType::BACKGROUND_1_DAY,   // Marsh: Danny's marsh picture over a day lawn's grid
     BackgroundType::BACKGROUND_1_DAY,   // Wall: Danny's Great Wall picture over a day lawn's grid (pots needed)
+    BackgroundType::BACKGROUND_6_BOSS,  // v2.36 Snow Roof: the Blizzard holiday's snowy roof picture over the 5-10 roof
 };
 
-static const char* gSandboxMapNames[SANDBOX_NUM_MAPS] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky", "Marsh", "Wall" };
+static const char* gSandboxMapNames[SANDBOX_NUM_MAPS] = { "Day", "Night", "Pool", "Fog", "Roof", "Moon", "Sky", "Marsh", "Wall", "Snow Roof" };
 
 static bool SkyCityBeaten(LawnApp* theApp)
 {
@@ -2790,6 +3454,13 @@ static bool SandboxOnGreatWall()
 {
     return (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_GREAT_WALL_MAP) ||
         (CustomMaps_IsPlaying() && CustomMaps_PlayingLawn() == SANDBOX_GREAT_WALL_MAP);   // PvZ 1.5: a custom map on the Wall
+}
+
+// v2.36: the Snow Roof map (Sandbox, or a custom map on it)
+bool Cheats_IsSnowRoofMap()
+{
+    return (gSandbox.mActive && gSandbox.mMap % SANDBOX_NUM_MAPS == SANDBOX_SNOW_ROOF_MAP) ||
+        (CustomMaps_IsPlaying() && CustomMaps_PlayingLawn() == SANDBOX_SNOW_ROOF_MAP);
 }
 
 static int NextSandboxMap(LawnApp* theApp, int theMap)
@@ -2820,6 +3491,425 @@ bool Cheats_IsSandbox()
     return gSandbox.mActive;
 }
 
+// ---- PvZ 1.5 (v2.19): weather and the Shift+F6 freeze ----
+static int gSandboxWeather = WEATHER_CLEAR;
+static bool gSandboxFrozen = false;
+static const char* kWeatherNames[NUM_WEATHERS] = { "CLEAR", "RAIN", "STORM", "SNOW", "BLIZZARD", "STORMY NIGHT" };
+
+int Cheats_SandboxWeather()
+{
+    if (gChallenge.mType == CHALLENGE_HOLIDAY_BLIZZARD || Cheats_BlizzardSurvival())
+        return WEATHER_BLIZZARD;   // v2.22: the Blizzard holiday special (v2.70: and Blizzard Survival)
+    if (gSandbox.mActive)
+        return gSandboxWeather;
+    return CustomMaps_PlayingWeather();
+}
+
+bool Cheats_WeatherRain()
+{
+    int aWeather = Cheats_SandboxWeather();
+    return Cheats_SkyStorm() || aWeather == WEATHER_RAIN || aWeather == WEATHER_STORM || aWeather == WEATHER_STORMY_NIGHT;
+}
+
+bool Cheats_WeatherStorm()
+{
+    return Cheats_SkyStorm() || Cheats_SandboxWeather() == WEATHER_STORM;
+}
+
+bool Cheats_SandboxFrozen()
+{
+    return gSandbox.mActive && gSandboxFrozen;
+}
+
+static Board* gWeatherBoard = nullptr;
+static bool gRainSoundOn = false;
+
+static void UpdateWeather(Board* theBoard)
+{
+    int aWeather = Cheats_SandboxWeather();
+    bool aRain = aWeather == WEATHER_RAIN || aWeather == WEATHER_STORM || aWeather == WEATHER_STORMY_NIGHT;
+    if (gWeatherBoard != theBoard)
+    {
+        gWeatherBoard = theBoard;
+        gRainSoundOn = false;
+        SkyCity_ResetStorm();
+    }
+    if (aRain != gRainSoundOn)
+    {
+        gRainSoundOn = aRain;
+        if (aRain)
+            theBoard->mApp->PlayFoley(FoleyType::FOLEY_RAIN);
+        else
+            theBoard->mApp->mSoundSystem->StopFoley(FoleyType::FOLEY_RAIN);
+    }
+    if (aWeather == WEATHER_STORM)
+        SkyCity_UpdateStorm(theBoard);   // thunder and lightning flashes, like Sky 5
+    Blizzard_Update(theBoard);           // v2.20: snow piles, snowballs, slowed plants
+}
+
+// snowflakes drifting down, drawn with the weather (over the zombies, under the seed bank)
+void Cheats_DrawSnow(Board* theBoard, Graphics* g)
+{
+    Blizzard_Draw(theBoard, g);   // v2.20: snow piles and snowballs
+    int aWeather = Cheats_SandboxWeather();
+    if (aWeather != WEATHER_SNOW && aWeather != WEATHER_BLIZZARD)
+        return;
+    bool aBlizzard = aWeather == WEATHER_BLIZZARD;
+    g->SetColor(Color(220, 232, 255, aBlizzard ? 70 : 40));
+    g->FillRect(-1000, -1000, 2800, 2600);
+    int aTime = theBoard->mEffectCounter * (aBlizzard ? 3 : 1);   // a blizzard blows hard
+    for (int i = 0; i < (aBlizzard ? 320 : 140); i++)
+    {
+        int aSeed = (i * 7919 + 104729) % 10007;
+        int aSpeed = 1 + aSeed % 3;                  // big flakes fall faster
+        int aSize = 2 + aSeed % 3;
+        int y = (aSeed * 13 + aTime * aSpeed / 2) % 660 - 30;
+        int aSway = static_cast<int>(12.0f * sinf((aTime + aSeed) * 0.02f));
+        int x = (aSeed * 31 + aTime / 4) % 860 - 30 + aSway;
+        g->SetColor(Color(255, 255, 255, 150 + aSeed % 100));
+        g->FillRect(x, y, aSize, aSize);
+    }
+}
+
+static void DrawButtonBox(Graphics* g, int x, int y, int w, int h, bool theLit, const Color& theEdge);
+
+static Rect WeatherButtonRect()
+{
+    return Rect(700, CustomMaps_EditorActive() ? 114 : 66, 92, 22);   // under the speed button (the editor's SAVE)
+}
+
+static void DrawWeatherButton(Board* theBoard, Graphics* g)
+{
+    if (!gSandbox.mActive || theBoard->mApp->mGameScene != GameScenes::SCENE_PLAYING)
+        return;
+    Rect aRect = WeatherButtonRect();
+    bool aOn = gSandboxWeather != WEATHER_CLEAR;
+    DrawButtonBox(g, aRect.mX, aRect.mY, aRect.mWidth, aRect.mHeight, aOn, aOn ? Color(140, 190, 255) : Color(200, 200, 200));
+    PvzpDrawString(g, gSandboxWeather == WEATHER_CLEAR ? std::string("WEATHER: CLEAR") : std::string(kWeatherNames[gSandboxWeather]), aRect.mX + aRect.mWidth / 2, aRect.mY + 16, FONT_BRIANNETOD12,
+        aOn ? Color(200, 225, 255) : Color(235, 235, 235), DS_ALIGN_CENTER);
+    if (gSandboxFrozen && !CustomMaps_EditorActive())
+    {
+        g->SetColor(Color(0, 0, 0, 140));
+        g->FillRect(290, 88, 220, 26);
+        PvzpDrawString(g, "LAWN FROZEN  (Shift+F6)", 400, 106, FONT_BRIANNETOD12, Color(170, 220, 255), DS_ALIGN_CENTER);
+    }
+}
+
+static bool ClickWeatherButton(Board* theBoard, int x, int y, int theClickCount)
+{
+    if (!gSandbox.mActive || theBoard->mApp->mGameScene != GameScenes::SCENE_PLAYING || !WeatherButtonRect().Contains(x, y))
+        return false;
+    int aStep = theClickCount < 0 ? NUM_WEATHERS - 1 : 1;   // right click goes back
+    gSandboxWeather = (gSandboxWeather + aStep) % NUM_WEATHERS;
+    theBoard->mApp->PlaySample(SOUND_TAP);
+    return true;
+}
+
+// =====================================================================================
+//  PvZ 1.5 (v2.36): any Adventure level's waves, for the Sandbox LEVELS button and the
+//  Map Editor's NEW MAP presets. The board is switched to Adventure on that level for a
+//  moment, the game's own PickZombieWaves runs, and everything is put back.
+// =====================================================================================
+static int LevelMap(int theLevel)   // the Sandbox lawn for an Adventure level
+{
+    return theLevel >= 50 ? 5 : std::clamp((theLevel - 1) / 10, 0, 4);
+}
+
+static std::vector<std::vector<int>> LevelWaves(Board* theBoard, int theLevel)
+{
+    LawnApp* aApp = theBoard->mApp;
+    GameMode aMode = aApp->mGameMode;
+    int aLevel = theBoard->mLevel, aNumWaves = theBoard->mNumWaves;
+    bool aSawYeti = aApp->mSawYeti;
+    static ZombieType sWaves[MAX_ZOMBIE_WAVES][MAX_ZOMBIES_IN_WAVE];
+    bool aAllowed[100];
+    memcpy(sWaves, theBoard->mZombiesInWave, sizeof(sWaves));
+    memcpy(aAllowed, theBoard->mZombieAllowed, sizeof(aAllowed));
+
+    aApp->mGameMode = GameMode::GAMEMODE_ADVENTURE;
+    theBoard->mLevel = theLevel;
+    memset(theBoard->mZombieAllowed, 0, sizeof(theBoard->mZombieAllowed));
+    theBoard->InitZombieWavesForLevel(theLevel);
+    theBoard->PickZombieWaves();
+
+    std::vector<std::vector<int>> aResult;
+    for (int w = 0; w < std::min(theBoard->mNumWaves, static_cast<int>(MAX_ZOMBIE_WAVES)); w++)
+    {
+        std::vector<int> aWave;
+        for (int i = 0; i < MAX_ZOMBIES_IN_WAVE; i++)
+        {
+            ZombieType aType = theBoard->mZombiesInWave[w][i];
+            if (aType == ZombieType::ZOMBIE_INVALID)
+                break;
+            if (aType == ZombieType::ZOMBIE_BOSS || aType == ZombieType::ZOMBIE_BACKUP_DANCER || aType < 0 || aType >= ZombieType::NUM_ZOMBIE_TYPES)
+                continue;
+            aWave.push_back(aType);
+        }
+        aResult.push_back(aWave);
+    }
+
+    aApp->mGameMode = aMode;
+    theBoard->mLevel = aLevel;
+    theBoard->mNumWaves = aNumWaves;
+    aApp->mSawYeti = aSawYeti;
+    memcpy(theBoard->mZombiesInWave, sWaves, sizeof(sWaves));
+    memcpy(theBoard->mZombieAllowed, aAllowed, sizeof(aAllowed));
+    return aResult;
+}
+
+struct SandboxLevelRun
+{
+    int                             mLevel = 0;
+    int                             mOnlyWave = -1;       // one wave, or -1 for the full level
+    bool                            mWaitingForLawn = false;
+    bool                            mActive = false;      // the full level is still sending waves
+    std::vector<std::vector<int>>   mWaves;
+    int                             mNext = 0;
+    int                             mTimer = 0;
+    int                             mMsgTime = 0;
+    std::string                     mMsg;
+    bool                            mMsgRed = false;
+};
+static SandboxLevelRun gLevelRun;
+static bool gLevelPanel = false;
+static int gPickLevel = 0;                              // the level picked in the panel (0 none)
+static std::vector<std::vector<int>> gPickWaves;
+
+static const int LEVEL_WAVE_TICKS = 2500;              // the next wave comes after 25 seconds...
+static const int LEVEL_WAVE_EMPTY_TICKS = 500;         // ...or 5 seconds after the last zombie is gone
+
+static std::string LevelName(int theLevel) { return std::format("{}-{}", (theLevel - 1) / 10 + 1, (theLevel - 1) % 10 + 1); }
+
+static void LevelMessage(const std::string& theText, bool theRed)
+{
+    gLevelRun.mMsg = theText;
+    gLevelRun.mMsgRed = theRed;
+    gLevelRun.mMsgTime = 250;
+}
+
+static void SpawnLevelWave(Board* theBoard, int theWave)
+{
+    if (theWave < 0 || theWave >= static_cast<int>(gLevelRun.mWaves.size()))
+        return;
+    const std::vector<int>& aWave = gLevelRun.mWaves[theWave];
+    for (int aType : aWave)
+    {
+        if (aType == ZombieType::ZOMBIE_BOBSLED && !theBoard->CanAddBobSled())
+        {
+            for (int i = 0; i < 4; i++)
+                theBoard->AddZombie(ZombieType::ZOMBIE_NORMAL, theWave);   // no ice for the bobsled: 4 plain zombies, like the game does
+        }
+        else
+        {
+            // v2.37: the lawn isn't the level's, so pool zombies with no pool come in a ducky tube (like custom maps)
+            if ((aType == ZombieType::ZOMBIE_SNORKEL || aType == ZombieType::ZOMBIE_DOLPHIN_RIDER) && !theBoard->StageHasPool())
+                aType = ZombieType::ZOMBIE_DUCKY_TUBE;
+            theBoard->AddZombie(static_cast<ZombieType>(aType), theWave);
+        }
+    }
+    int aCount = static_cast<int>(gLevelRun.mWaves.size());
+    bool aFlag = std::find(aWave.begin(), aWave.end(), static_cast<int>(ZombieType::ZOMBIE_FLAG)) != aWave.end();
+    bool aFinal = theWave == aCount - 1 && gLevelRun.mOnlyWave < 0;
+    if (aFinal)
+    {
+        theBoard->mApp->PlaySample(SOUND_FINALWAVE);
+        LevelMessage(std::format("{}: FINAL WAVE!", LevelName(gLevelRun.mLevel)), true);
+    }
+    else if (aFlag)
+    {
+        theBoard->mApp->PlaySample(SOUND_HUGE_WAVE);
+        LevelMessage(std::format("{}: A HUGE WAVE! ({}/{})", LevelName(gLevelRun.mLevel), theWave + 1, aCount), true);
+    }
+    else
+    {
+        theBoard->mApp->PlaySample(SOUND_SIREN);
+        LevelMessage(std::format("{}: WAVE {}/{}", LevelName(gLevelRun.mLevel), theWave + 1, aCount), false);
+    }
+}
+
+static void BeginLevelRun(Board* theBoard)
+{
+    if (gLevelRun.mOnlyWave >= 0)
+    {
+        SpawnLevelWave(theBoard, gLevelRun.mOnlyWave);
+        gLevelRun.mActive = false;
+        return;
+    }
+    gLevelRun.mActive = true;
+    gLevelRun.mNext = 0;
+    gLevelRun.mTimer = 300;   // 3 seconds to get ready
+    LevelMessage(std::format("LEVEL {}: {} WAVES COMING!", LevelName(gLevelRun.mLevel), gLevelRun.mWaves.size()), false);
+}
+
+static void UpdateLevelRun(Board* theBoard)
+{
+    if (gLevelRun.mMsgTime > 0)
+        gLevelRun.mMsgTime--;
+    if (!gLevelRun.mActive || CustomMaps_LawnStill() || theBoard->mApp->mGameScene != GameScenes::SCENE_PLAYING)
+        return;
+    int aAlive = 0;
+    for (Zombie* aZombie : theBoard->mZombies)
+        if (!aZombie->mDead && !aZombie->IsDeadOrDying() && !aZombie->mMindControlled)
+            aAlive++;
+    if (gLevelRun.mNext < static_cast<int>(gLevelRun.mWaves.size()))
+    {
+        if (aAlive == 0 && gLevelRun.mTimer > LEVEL_WAVE_EMPTY_TICKS)
+            gLevelRun.mTimer = LEVEL_WAVE_EMPTY_TICKS;
+        if (--gLevelRun.mTimer <= 0)
+        {
+            SpawnLevelWave(theBoard, gLevelRun.mNext++);
+            gLevelRun.mTimer = LEVEL_WAVE_TICKS;
+        }
+    }
+    else if (aAlive == 0)
+    {
+        gLevelRun.mActive = false;
+        theBoard->mApp->PlaySample(SOUND_WINMUSIC);
+        LevelMessage(std::format("LEVEL {} BEATEN!", LevelName(gLevelRun.mLevel)), false);
+    }
+}
+
+static Rect LevelsButtonRect()      { return Rect(700, 90, 92, 22); }   // under the weather button
+static Rect LevelPanelRect()        { return Rect(100, 80, 600, 400); }
+static Rect LevelPanelClose()       { return Rect(600, 86, 90, 24); }
+static Rect LevelPanelStop()        { return Rect(500, 86, 90, 24); }
+static Rect LevelPickRect(int i)    { return Rect(115 + (i % 10) * 57, 122 + (i / 10) * 40, 52, 34); }
+static Rect LevelFullRect()         { return Rect(115, 345, 110, 28); }
+static Rect LevelWaveRect(int i)    { return Rect(235 + (i % 12) * 38, 345 + (i / 12) * 32, 34, 28); }
+
+static bool LevelsButtonShown(Board* theBoard)
+{
+    return gSandbox.mActive && !CustomMaps_EditorActive() && theBoard->mApp->mGameScene == GameScenes::SCENE_PLAYING;
+}
+
+static void DrawLevelsButton(Board* theBoard, Graphics* g)
+{
+    if (!LevelsButtonShown(theBoard))
+        return;
+    Rect aRect = LevelsButtonRect();
+    bool aOn = gLevelRun.mActive || gLevelPanel;
+    DrawButtonBox(g, aRect.mX, aRect.mY, aRect.mWidth, aRect.mHeight, aOn, aOn ? Color(255, 200, 120) : Color(200, 200, 200));
+    std::string aText = gLevelRun.mActive ? std::format("{}: {}/{}", LevelName(gLevelRun.mLevel), gLevelRun.mNext, gLevelRun.mWaves.size()) : std::string("LEVELS");
+    PvzpDrawString(g, aText, aRect.mX + aRect.mWidth / 2, aRect.mY + 16, FONT_BRIANNETOD12, aOn ? Color(255, 225, 170) : Color(235, 235, 235), DS_ALIGN_CENTER);
+
+    if (gLevelRun.mMsgTime > 0 && !gLevelPanel)
+    {
+        int aAlpha = std::min(255, gLevelRun.mMsgTime * 6);
+        g->SetColor(Color(0, 0, 0, aAlpha * 140 / 255));
+        g->FillRect(200, 118, 400, 30);
+        PvzpDrawString(g, gLevelRun.mMsg, 400, 139, FONT_HOUSEOFTERROR20,
+            gLevelRun.mMsgRed ? Color(255, 90, 70, aAlpha) : Color(255, 235, 160, aAlpha), DS_ALIGN_CENTER);
+    }
+    if (!gLevelPanel)
+        return;
+
+    Rect aPanel = LevelPanelRect();
+    g->SetColor(Color(25, 30, 20, 235));
+    g->FillRect(aPanel);
+    g->SetColor(Color(140, 230, 90));
+    g->DrawRect(aPanel.mX, aPanel.mY, aPanel.mWidth - 1, aPanel.mHeight - 1);
+    PvzpDrawString(g, "SEND A LEVEL'S ZOMBIES", 115, 105, FONT_HOUSEOFTERROR20, Color(255, 230, 120), DS_ALIGN_LEFT);
+    DrawButtonBox(g, LevelPanelClose().mX, LevelPanelClose().mY, LevelPanelClose().mWidth, LevelPanelClose().mHeight, false, Color(200, 200, 200));
+    PvzpDrawString(g, "CLOSE", LevelPanelClose().mX + 45, LevelPanelClose().mY + 17, FONT_BRIANNETOD12, Color(235, 235, 235), DS_ALIGN_CENTER);
+    if (gLevelRun.mActive)
+    {
+        DrawButtonBox(g, LevelPanelStop().mX, LevelPanelStop().mY, LevelPanelStop().mWidth, LevelPanelStop().mHeight, true, Color(255, 120, 100));
+        PvzpDrawString(g, "STOP LEVEL", LevelPanelStop().mX + 45, LevelPanelStop().mY + 17, FONT_BRIANNETOD12, Color(255, 190, 170), DS_ALIGN_CENTER);
+    }
+    for (int i = 0; i < 50; i++)
+    {
+        Rect aRect = LevelPickRect(i);
+        bool aSel = gPickLevel == i + 1;
+        DrawButtonBox(g, aRect.mX, aRect.mY, aRect.mWidth, aRect.mHeight, aSel, aSel ? Color(255, 230, 120) : Color(170, 200, 150));
+        PvzpDrawString(g, LevelName(i + 1), aRect.mX + aRect.mWidth / 2, aRect.mY + 23, FONT_BRIANNETOD16, aSel ? Color(255, 235, 150) : Color(240, 240, 230), DS_ALIGN_CENTER);
+    }
+    if (gPickLevel == 0)
+    {
+        PvzpDrawString(g, "Pick a level, then one wave or the full level. Your lawn and plants stay.", 400, 352, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_CENTER);
+        return;
+    }
+    PvzpDrawString(g, std::format("{} has {} waves:", LevelName(gPickLevel), gPickWaves.size()), 115, 338, FONT_BRIANNETOD12, Color(200, 230, 180), DS_ALIGN_LEFT);
+    DrawButtonBox(g, LevelFullRect().mX, LevelFullRect().mY, LevelFullRect().mWidth, LevelFullRect().mHeight, true, Color(255, 200, 120));
+    PvzpDrawString(g, "FULL LEVEL", LevelFullRect().mX + 55, LevelFullRect().mY + 19, FONT_BRIANNETOD12, Color(255, 225, 170), DS_ALIGN_CENTER);
+    for (int i = 0; i < std::min(static_cast<int>(gPickWaves.size()), 48); i++)
+    {
+        Rect aRect = LevelWaveRect(i);
+        bool aFlag = std::find(gPickWaves[i].begin(), gPickWaves[i].end(), static_cast<int>(ZombieType::ZOMBIE_FLAG)) != gPickWaves[i].end();
+        DrawButtonBox(g, aRect.mX, aRect.mY, aRect.mWidth, aRect.mHeight, false, aFlag ? Color(255, 120, 100) : Color(200, 200, 200));
+        PvzpDrawString(g, std::format("{}", i + 1), aRect.mX + aRect.mWidth / 2, aRect.mY + 19, FONT_BRIANNETOD12, aFlag ? Color(255, 170, 150) : Color(235, 235, 235), DS_ALIGN_CENTER);
+    }
+}
+
+static void StartLevelRun(Board* theBoard, int theWave)
+{
+    gLevelRun = SandboxLevelRun();
+    gLevelRun.mLevel = gPickLevel;
+    gLevelRun.mOnlyWave = theWave;
+    gLevelRun.mWaves = gPickWaves;
+    gLevelPanel = false;
+    BeginLevelRun(theBoard);   // v2.37: on the lawn as it is, plants kept (it used to switch to the level's own lawn)
+}
+
+static bool ClickLevels(Board* theBoard, int x, int y, int theClickCount)
+{
+    if (!LevelsButtonShown(theBoard))
+        return false;
+    if (!gLevelPanel)
+    {
+        if (!LevelsButtonRect().Contains(x, y))
+            return false;
+        if (theClickCount > 0)
+        {
+            gLevelPanel = true;
+            theBoard->mApp->PlaySample(SOUND_TAP);
+        }
+        return true;
+    }
+    if (theClickCount < 0)
+        return true;   // the panel takes every click while it's open
+    LawnApp* aApp = theBoard->mApp;
+    if (LevelPanelClose().Contains(x, y) || !LevelPanelRect().Contains(x, y))
+    {
+        gLevelPanel = false;
+        aApp->PlaySample(SOUND_TAP);
+        return true;
+    }
+    if (gLevelRun.mActive && LevelPanelStop().Contains(x, y))
+    {
+        gLevelRun.mActive = false;
+        LevelMessage("LEVEL STOPPED", false);
+        aApp->PlaySample(SOUND_TAP);
+        return true;
+    }
+    for (int i = 0; i < 50; i++)
+    {
+        if (!LevelPickRect(i).Contains(x, y))
+            continue;
+        gPickLevel = i + 1;
+        gPickWaves = LevelWaves(theBoard, gPickLevel);
+        aApp->PlaySample(SOUND_TAP);
+        return true;
+    }
+    if (gPickLevel > 0 && !gPickWaves.empty())
+    {
+        if (LevelFullRect().Contains(x, y))
+        {
+            aApp->PlaySample(SOUND_GRAVEBUTTON);
+            StartLevelRun(theBoard, -1);
+            return true;
+        }
+        for (int i = 0; i < std::min(static_cast<int>(gPickWaves.size()), 48); i++)
+        {
+            if (!LevelWaveRect(i).Contains(x, y))
+                continue;
+            aApp->PlaySample(SOUND_GRAVEBUTTON);
+            StartLevelRun(theBoard, i);
+            return true;
+        }
+    }
+    return true;
+}
+
 void Cheats_RequestSandbox(LawnApp* theApp)
 {
     (void)theApp;
@@ -2827,6 +3917,11 @@ void Cheats_RequestSandbox(LawnApp* theApp)
     gSandbox.mMap = 0;
     gSandbox.mHeldZombie = -1;
     CustomMaps_SetEditor(false);
+    gSandboxWeather = WEATHER_CLEAR;   // a new Sandbox starts clear and moving
+    gSandboxFrozen = false;
+    gLevelRun = SandboxLevelRun();     // v2.36
+    gLevelPanel = false;
+    gPickLevel = 0;
 }
 
 // PvZ 1.5: the Map Editor is the Sandbox on the map's lawn, with the map put on it
@@ -2835,6 +3930,8 @@ static void RequestMapEditor(LawnApp* theApp, const CustomMap& theMap)
     (void)theApp;
     CustomMaps_EditMap() = theMap;
     CustomMaps_SetEditor(true);
+    gSandboxWeather = std::clamp(theMap.mWeather, 0, NUM_WEATHERS - 1);
+    gSandboxFrozen = false;
     gSandbox.mPendingStart = true;
     gSandbox.mMap = theMap.mLawn;
     gSandbox.mHeldZombie = -1;
@@ -2923,8 +4020,26 @@ static void StartSandbox(LawnApp* theApp)
 
     theApp->StartPlaying();
 
+    // v2.36: a level picked from LEVELS on another lawn starts once its lawn is up; any other rebuild stops it
+    if (gLevelRun.mWaitingForLawn && !CustomMaps_EditorActive())
+    {
+        gLevelRun.mWaitingForLawn = false;
+        BeginLevelRun(aBoard);
+    }
+    else
+        gLevelRun = SandboxLevelRun();
+
     if (CustomMaps_EditorActive())   // PvZ 1.5: the Map Editor puts the map on the lawn
     {
+        if (gPresetLevel > 0)   // v2.36: a NEW MAP copied from a level gets that level's waves
+        {
+            std::vector<std::vector<int>> aWaves = LevelWaves(aBoard, gPresetLevel);
+            if (aWaves.size() > 50)
+                aWaves.resize(50);
+            if (!aWaves.empty())
+                CustomMaps_EditMap().mWaves = aWaves;
+            gPresetLevel = 0;
+        }
         CustomMaps_ApplyLawn(aBoard, CustomMaps_EditMap());
         CustomMaps_ApplyZombies(aBoard, CustomMaps_EditMap());
     }
@@ -2932,6 +4047,22 @@ static void StartSandbox(LawnApp* theApp)
 
 void Cheats_UpdateApp(LawnApp* theApp)
 {
+    {
+        // v2.28: a full-unlock profile made by an older version gets the newer unlocks (once each time one is loaded)
+        static uint32_t sToppedUpId = 0xFFFFFFFFu;
+        PlayerInfo* aPlayer = theApp->mPlayerInfo;
+        if (aPlayer != nullptr && aPlayer->mId != sToppedUpId)
+        {
+            sToppedUpId = aPlayer->mId;
+            if (Cheats_IsFullUnlockProfile(aPlayer))
+            {
+                ApplyFullUnlockMod(aPlayer);
+                aPlayer->SaveDetails();
+            }
+        }
+    }
+    CheckHolidayUnlock(theApp);   // v2.22: playing in December unlocks the Blizzard holiday special
+    Badges_Check(theApp);         // v2.24: badges that follow from the save
     if (gChallenge.mPendingType != CHALLENGE_NONE)
     {
         gChallenge.mType = gChallenge.mPendingType;
@@ -2970,6 +4101,9 @@ void Cheats_LeaveSandbox(LawnApp* theApp)
     gVans.clear();
     SandboxTiles_Reset();   // PvZ 1.5
     CustomMaps_SetEditor(false);
+    gSandboxFrozen = false;
+    gLevelRun = SandboxLevelRun();   // v2.36
+    gLevelPanel = false;
     theApp->mEasyPlantingCheat = gSandbox.mPrevEasyPlanting;
 }
 
@@ -2990,13 +4124,19 @@ void Cheats_UpdateBoard(Board* theBoard)
     if (CustomMaps_IsPlaying())
     {
         SandboxTiles_Update(theBoard);       // PvZ 1.5: a custom map's tiles
+        UpdateWeather(theBoard);             // and its weather
         CustomMaps_UpdatePlaying(theBoard);  // and its zombies
     }
+    if (gChallenge.mType == CHALLENGE_HOLIDAY_BLIZZARD || Cheats_BlizzardSurvival())
+        UpdateWeather(theBoard);             // v2.22: the Blizzard holiday special (v2.70: and Blizzard Survival)
     if (!gSandbox.mActive)
         return;
 
     DinoMarsh_Update(theBoard);   // PvZ 1.5: dinosaurs placed from the Hazards tab
+    UpdateLevelRun(theBoard);     // v2.36: a level's waves sent from LEVELS
     SandboxTiles_Update(theBoard);   // PvZ 1.5: fog, mining zones
+    UpdateWeather(theBoard);         // v2.19
+    CustomMaps_PruneFrozen(theBoard);
     CustomMaps_UpdateEditor(theBoard);
     {
         // PvZ 1.5: holding a tile and dragging with the left button paints every tile passed over
@@ -3038,15 +4178,29 @@ void Cheats_UpdateBoard(Board* theBoard)
             aReanim->mOverlayMatrix.m02 -= aReanim->GetTrackVelocity("_ground");
             float aPosX = aReanim->mOverlayMatrix.m02;
             float aPosY = theBoard->GetPosYBasedOnRow(aPosX + 75.0f, aBall.mRow) - 90.0f;
-            aReanim->mOverlayMatrix.m12 = aPosY;
+            float aCenterX = aPosX + (aBall.mGiant ? 112.0f : 75.0f);   // a giant snowball is drawn 1.5x from its corner
+            aReanim->mOverlayMatrix.m12 = aBall.mGiant ? aPosY - 50.0f : aPosY;
 
-            int aCol = theBoard->PixelToGridX(static_cast<int>(aPosX + 75.0f), static_cast<int>(aPosY));
+            int aCol = theBoard->PixelToGridX(static_cast<int>(aCenterX), static_cast<int>(aPosY));
             if (aCol >= 0)
             {
+                // PvZ 1.5 (v2.21): an ice ball rolling over snow scoops it up and becomes a giant snowball
+                if (!aBall.mFire && Blizzard_TakeSnow(theBoard, aCol, aBall.mRow) > 0 && !aBall.mGiant)
+                {
+                    aBall.mGiant = true;
+                    aReanim->OverrideScale(1.5f, 1.5f);
+                    aReanim->mExtraAdditiveColor = Color(110, 110, 110);   // whiter
+                    aReanim->mEnableExtraAdditiveDraw = true;
+                    aApp->PlaySample(SOUND_FROZEN);
+                }
                 for (Plant* aPlant : theBoard->mPlants)
                 {
                     if (!aPlant->mDead && !aPlant->mSquished && aPlant->mPlantCol == aCol && aPlant->mRow == aBall.mRow)
+                    {
                         aPlant->Squish();
+                        if (aBall.mGiant)   // every plant it crushes: 5 snowballs fly out ahead of it
+                            Blizzard_SnowSpray(theBoard, aCenterX, aPosY + 60.0f, aCol, aBall.mRow);
+                    }
                 }
             }
 
@@ -3524,6 +4678,8 @@ static const char* ObjectLabel(int theObject)
     case OBJ_MECHASAUR:    return "ZOMBOT";
     case OBJ_OX_ZOMBOSS:   return "OX KING";
     case OBJ_BRONTO_STOMP: return "STOMP";
+    case OBJ_CONE_10:      return "10 CONE";
+    case OBJ_BUCKET_20:    return "20 BUCKET";
     case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
         return DinoMarsh_KindLabel(theObject - OBJ_DINO_RAPTOR);
     case OBJ_RAKE:       return "RAKE";
@@ -3576,6 +4732,24 @@ static void DrawObjectIcon(Graphics* g, LawnApp* theApp, int theObject, float x,
     case OBJ_BULLY:
         DinoMarsh_DrawBullyIcon(g, theApp, x, y, theSize);
         break;
+    case OBJ_CONE_10:
+    case OBJ_BUCKET_20:
+    {
+        // v2.65: the zombie with a tall pile on his head
+        bool aCone = theObject == OBJ_CONE_10;
+        Graphics aG(*g);
+        aG.ClipRect(static_cast<int>(x), static_cast<int>(y), static_cast<int>(theSize), static_cast<int>(30 * aS));
+        aG.mScaleX = 0.3f * aS;
+        aG.mScaleY = 0.3f * aS;
+        theApp->mReanimatorCache->DrawCachedZombie(&aG, x - 6 * aS, y + 4 * aS, aCone ? ZombieType::ZOMBIE_TRAFFIC_CONE : ZombieType::ZOMBIE_PAIL);
+        for (int i = 0; i < 5; i++)
+        {
+            g->SetColor(aCone ? (i % 2 ? Color(255, 150, 40) : Color(235, 105, 20)) : (i % 2 ? Color(205, 205, 215) : Color(150, 150, 165)));
+            g->FillRect(static_cast<int>(x + (aCone ? 12 + i : 11) * aS), static_cast<int>(y + (12 - i * 3) * aS), static_cast<int>((aCone ? 10 - i * 2 : 10) * aS), std::max(1, static_cast<int>(3 * aS)));
+        }
+        PvzpDrawString(g, aCone ? "x10" : "x20", static_cast<int>(x + theSize - 2), static_cast<int>(y + 28 * aS), FONT_BRIANNETOD12, Color(255, 255, 160), DS_ALIGN_RIGHT);
+        break;
+    }
     case OBJ_BRONTO_STOMP:
         DinoMarsh_DrawStompIcon(g, x, y, theSize);
         break;
@@ -3703,6 +4877,8 @@ static std::string BarEntryName(int theEntry)
     case OBJ_MECHASAUR:    return "Zombot Dinotronic Mechasaur";
     case OBJ_OX_ZOMBOSS:   return "Dr. Zomboss: Ox-Demon King";
     case OBJ_BRONTO_STOMP: return "Brontosaurus Stomp (3x3)";
+    case OBJ_CONE_10:      return "Conehead with 10 cones";
+    case OBJ_BUCKET_20:    return "Buckethead with 20 buckets";
     case OBJ_DINO_RAPTOR: case OBJ_DINO_RAPTOR + 1: case OBJ_DINO_RAPTOR + 2: case OBJ_DINO_RAPTOR + 3: case OBJ_DINO_LAST:
         return DinoMarsh_KindName(theEntry - OBJ_DINO_RAPTOR);
     case OBJ_RAKE:       return "Rake";
@@ -3768,6 +4944,8 @@ void Cheats_DrawBoard(Board* theBoard, Graphics* g)
 {
     DrawBoardInner(theBoard, g);
     SandboxTiles_DrawOverlay(theBoard, g);   // PvZ 1.5: the Endangered warning
+    DrawWeatherButton(theBoard, g);          // v2.19
+    DrawLevelsButton(theBoard, g);           // v2.36: LEVELS, its panel and wave messages
     CustomMaps_DrawEditor(theBoard, g);      // and the Map Editor's buttons and panels
 }
 
@@ -4040,7 +5218,7 @@ static void DrawBoardInner(Board* theBoard, Graphics* g)
             if (aBarIndex < static_cast<int>(aBar.size()))
             {
                 int aEntry = aBar[aBarIndex];
-                bool aIsZombie = aEntry < static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES) || aEntry == OBJ_AMBUSH || aEntry == OBJ_BULLY ||
+                bool aIsZombie = aEntry < static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES) || aEntry == OBJ_AMBUSH || aEntry == OBJ_BULLY || aEntry == OBJ_CONE_10 || aEntry == OBJ_BUCKET_20 ||
                     (IsAirEntry(aEntry) && aEntry != OBJ_DARK_DRAGON);
                 std::string aNote = aIsZombie && aEntry != ZombieType::ZOMBIE_BOSS ? SpawnNote() : "";
                 if (EntryLocked(theBoard->mApp, aEntry))
@@ -4175,6 +5353,14 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
 {
     if (CustomMaps_EditorMouseDown(theBoard, x, y, theClickCount))
         return true;   // PvZ 1.5: the Map Editor's buttons and panels
+    if (ClickLevels(theBoard, x, y, theClickCount))
+        return true;   // v2.36: the LEVELS panel
+    if (ClickWeatherButton(theBoard, x, y, theClickCount))
+        return true;   // v2.19
+    if (Blizzard_MouseDown(theBoard, x, y, theClickCount))
+        return true;   // v2.20: shovel snow away by hand
+    if (SandboxTiles_MouseDown(theBoard, x, y, theClickCount))
+        return true;   // v2.53: grab a Dave's plant
     if (theClickCount > 0 && ClickSpeedButton(theBoard, x, y))
         return true;
     if (!gSandbox.mActive)
@@ -4339,6 +5525,7 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
         int aCol = theBoard->PixelToGridX(x, y);
         if (IsTileObject(gSandbox.mHeldZombie))   // PvZ 1.5: paint a tile (dragging keeps painting, see Cheats_UpdateBoard)
         {
+            SandboxTiles_NewStroke();   // v2.21: a new click adds another snow layer
             if (aCol >= 0 && aRow >= 0)
                 SandboxTiles_Apply(theBoard, aCol, aRow, gSandbox.mHeldZombie - OBJ_TILE_FIRST);
             return true;
@@ -4377,6 +5564,20 @@ bool Cheats_BoardMouseDown(Board* theBoard, int x, int y, int theClickCount)
                 aBully->mX = static_cast<int>(aBully->mPosX);
                 DinoMarsh_MakeBully(aBully);
                 ApplySpawnToggles(aBully);
+            }
+            aApp->PlaySample(SOUND_PLANT);
+            break;
+        }
+        case OBJ_CONE_10:     // v2.65
+        case OBJ_BUCKET_20:
+        {
+            Zombie* aStack = theBoard->AddZombieInRow(gSandbox.mHeldZombie == OBJ_CONE_10 ? ZombieType::ZOMBIE_TRAFFIC_CONE : ZombieType::ZOMBIE_PAIL, aRow, Zombie::ZOMBIE_WAVE_DEBUG);
+            if (aStack)
+            {
+                aStack->mPosX = std::clamp(static_cast<float>(x - 60), -40.0f, 760.0f);
+                aStack->mX = static_cast<int>(aStack->mPosX);
+                MakeAprilStack(aStack);
+                ApplySpawnToggles(aStack);
             }
             aApp->PlaySample(SOUND_PLANT);
             break;
@@ -4466,6 +5667,13 @@ bool Cheats_BoardKeyDown(Board* theBoard, KeyCode theKey)
     if (aShift && theKey == KeyCode::KEYCODE_F2) { ClearLawn(theBoard);       return true; }
     if (aShift && theKey == KeyCode::KEYCODE_F3) { ClearPlants(theBoard);     return true; }
     if (aShift && theKey == KeyCode::KEYCODE_F4) { ClearZombies(theBoard);    return true; }
+    if (theKey == KeyCode::KEYCODE_F6 && aShift && !CustomMaps_EditorActive())
+    {
+        gSandboxFrozen = !gSandboxFrozen;   // v2.19: freeze / unfreeze the lawn
+        CustomMaps_ClearFrozen();
+        aApp->PlaySample(gSandboxFrozen ? SOUND_FROZEN : SOUND_TAP);
+        return true;
+    }
     if (theKey == KeyCode::KEYCODE_F5 && aShift && CustomMaps_EditorActive())
     {
         CustomMaps_Capture(theBoard, CustomMaps_EditMap());   // PvZ 1.5: keep the map on the next lawn
@@ -4475,6 +5683,8 @@ bool Cheats_BoardKeyDown(Board* theBoard, KeyCode theKey)
     if (theKey == KeyCode::KEYCODE_F5 && aShift)
     {
         gSandbox.mMap = NextSandboxMap(aApp, gSandbox.mMap % SANDBOX_NUM_MAPS);
+        if (gSandbox.mMap == SANDBOX_SNOW_ROOF_MAP && gSandboxWeather == WEATHER_CLEAR)
+            gSandboxWeather = WEATHER_SNOW;   // v2.36: it's snowing on the Snow Roof
         gSandbox.mPendingStart = true;   // rebuilt next frame on the new map
         return true;
     }
@@ -4554,7 +5764,8 @@ void Cheats_MirrorPlant(Board* theBoard, SeedType theSeedType, SeedType theImita
 
 bool Cheats_PlantColumn()
 {
-    return gSandbox.mActive && gSandbox.mPlantStatus[PSTATUS_COLUMN];
+    return (gSandbox.mActive && gSandbox.mPlantStatus[PSTATUS_COLUMN]) ||
+        CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_COLUMN);   // v2.69: a Column Like You See 'Em custom map
 }
 
 static bool CanShootPlants(SeedType theSeedType)
@@ -4796,6 +6007,8 @@ void Cheats_HitPlant(Projectile* theProjectile, Plant* thePlant)
     thePlant->mPlantHealth -= theProjectile->GetProjectileDef().mDamage;
     thePlant->mEatenFlashCountdown = std::max(thePlant->mEatenFlashCountdown, 25);
     theProjectile->mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
+    if (theProjectile->mProjectileType == ProjectileType::PROJECTILE_SNOWPEA || theProjectile->mProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
+        Blizzard_SlowPlant(thePlant, 1000);   // v2.20: an enemy plant's frozen pea slows plants like zombies
     if (theProjectile->mKnockback && gChallenge.mType != CHALLENGE_FRIENDLY_FIRE && thePlant->mPlantHealth > 0 && !IsNeutralPlant(thePlant))
         KnockBackPlant(theProjectile, thePlant);
     theProjectile->Die();
@@ -5002,6 +6215,105 @@ bool Cheats_ApplyLoadout(SeedChooserScreen* theChooser)
 }
 
 // =====================================================================================
+//  PvZ 1.5 holiday special (v2.22): Blizzard. Dr. Zomboss (Adventure 5-10) in the Blizzard
+//  weather, on the snowy night roof picture. Playing the game in December unlocks it for good.
+// =====================================================================================
+
+static void CheckHolidayUnlock(LawnApp* theApp)
+{
+    if (theApp->mPlayerInfo == nullptr)
+        return;
+    std::time_t aNow = std::time(nullptr);
+    std::tm* aLocal = std::localtime(&aNow);
+    if (aLocal == nullptr)
+        return;
+    for (int i = 0; i < NUM_HOLIDAYS; i++)
+    {
+        if (kHolidays[i].mMonth != aLocal->tm_mon || HolidayUnlocked(theApp, i))
+            continue;
+        theApp->mPlayerInfo->mPurchases[kHolidays[i].mSlot] |= kHolidays[i].mBit;   // played in its month: open for good
+        theApp->mPlayerInfo->SaveDetails();
+    }
+}
+
+static const int HOLIDAY_IMAGE_X = -BOARD_OFFSET;   // tools/pvz15/gen_holiday.py: 1400 x 600, like a lawn background
+static std::unique_ptr<Image> gHolidayImage;
+static bool gHolidayImageTried = false;
+
+static const int PLANTOWEEN_IMAGE_X = -634;   // tools/pvz15/gen_plantoween.py: puts its first checkered tile on column 0, row 0
+static const int PLANTOWEEN_IMAGE_Y = -326;
+static std::unique_ptr<Image> gPlantoweenImage;
+static bool gPlantoweenImageTried = false;
+
+static const int FOOD_FIGHT_IMAGE_X = -478;   // tools/pvz15/gen_foodfight.py: puts its first checkered tile on column 0, row 0
+static const int FOOD_FIGHT_IMAGE_Y = -116;
+static std::unique_ptr<Image> gFoodFightImage;
+static bool gFoodFightImageTried = false;
+
+bool Cheats_DrawHolidayBackdrop(Board* theBoard, Graphics* g)
+{
+    if (gChallenge.mType == CHALLENGE_HOLIDAY_FOOD_FIGHT)
+    {
+        // v2.31: Danny's autumn lawn, scaled so its 9x5 grid is the lawn grid
+        if (!gFoodFightImageTried)
+        {
+            gFoodFightImageTried = true;
+            MkDir(GetAppDataPath("userdata"));
+            std::string aPath = GetAppDataPath("userdata/pvz15_food_fight.jpg");
+            {
+                std::ofstream aFile(aPath, std::ios::binary | std::ios::trunc);
+                aFile.write(reinterpret_cast<const char*>(kFoodFightJpg), static_cast<std::streamsize>(kFoodFightJpgSize));
+            }
+            InvalidateFileCache();
+            gFoodFightImage.reset(theBoard->mApp->GetImage(aPath));
+        }
+        if (gFoodFightImage == nullptr)
+            return false;   // fall back to the day lawn
+        g->DrawImage(gFoodFightImage.get(), FOOD_FIGHT_IMAGE_X, FOOD_FIGHT_IMAGE_Y);
+        return true;
+    }
+    if (gChallenge.mType == CHALLENGE_HOLIDAY_PLANTOWEEN)
+    {
+        if (!gPlantoweenImageTried)
+        {
+            gPlantoweenImageTried = true;
+            MkDir(GetAppDataPath("userdata"));
+            std::string aPath = GetAppDataPath("userdata/pvz15_plantoween.jpg");
+            {
+                std::ofstream aFile(aPath, std::ios::binary | std::ios::trunc);
+                aFile.write(reinterpret_cast<const char*>(kPlantoweenJpg), static_cast<std::streamsize>(kPlantoweenJpgSize));
+            }
+            InvalidateFileCache();
+            gPlantoweenImage.reset(theBoard->mApp->GetImage(aPath));
+        }
+        if (gPlantoweenImage == nullptr)
+            return false;   // fall back to the night lawn
+        g->SetColor(Color(40, 20, 60));
+        g->FillRect(-BOARD_OFFSET, 0, 1400 + BOARD_OFFSET, 600);
+        g->DrawImage(gPlantoweenImage.get(), PLANTOWEEN_IMAGE_X, PLANTOWEEN_IMAGE_Y);
+        return true;
+    }
+    if (gChallenge.mType != CHALLENGE_HOLIDAY_BLIZZARD && !Cheats_IsSnowRoofMap() && !Cheats_BlizzardSurvival())   // v2.36: and the Snow Roof map
+        return false;
+    if (!gHolidayImageTried)
+    {
+        gHolidayImageTried = true;
+        MkDir(GetAppDataPath("userdata"));
+        std::string aPath = GetAppDataPath("userdata/pvz15_holiday_blizzard.jpg");
+        {
+            std::ofstream aFile(aPath, std::ios::binary | std::ios::trunc);
+            aFile.write(reinterpret_cast<const char*>(kHolidayJpg), static_cast<std::streamsize>(kHolidayJpgSize));
+        }
+        InvalidateFileCache();
+        gHolidayImage.reset(theBoard->mApp->GetImage(aPath));
+    }
+    if (gHolidayImage == nullptr)
+        return false;   // fall back to the Moon roof
+    g->DrawImage(gHolidayImage.get(), HOLIDAY_IMAGE_X, 0);
+    return true;
+}
+
+// =====================================================================================
 //  PvZ 1.5 Great Wall: the map picture, the Ox-Demon King, the Flower Pot skin
 // =====================================================================================
 
@@ -5074,4 +6386,69 @@ void Cheats_SkinFlowerPot(Plant* thePlant)
         return;
     aBodyReanim->SetImageOverride("Pot_top", aPot);       // Danny's blue and white Great Wall pot, all in one picture
     aBodyReanim->SetImageOverride("Pot_bottom", aBlank);
+}
+
+// ---- PvZ 1.5 hotkeys (v2.17): 1-9 and 0 pick seed slots 1-10, S the shovel, F Plant Food ----
+bool Cheats_HotKey(Board* theBoard, KeyCode theKey)
+{
+    LawnApp* aApp = theBoard->mApp;
+    if (aApp->mGameScene != GameScenes::SCENE_PLAYING || theBoard->mPaused || aApp->GetDialogCount() > 0 ||
+        aApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || aApp->mGameMode == GameMode::GAMEMODE_TREE_OF_WISDOM)
+        return false;
+    if (aApp->mWidgetManager->mKeyDown[KeyCode::KEYCODE_SHIFT] || aApp->mWidgetManager->mKeyDown[KeyCode::KEYCODE_CONTROL])
+        return false;   // Shift+keys are the Sandbox's
+    CursorObject* aCursor = theBoard->mCursorObject.get();
+
+    int aDigit = -1;
+    if (theKey >= KeyCode::KEYCODE_ASCIIBEGIN && theKey <= static_cast<KeyCode>(0x39))
+        aDigit = theKey - KeyCode::KEYCODE_ASCIIBEGIN;
+    else if (theKey >= KeyCode::KEYCODE_NUMPAD0 && theKey <= static_cast<KeyCode>(0x69))
+        aDigit = theKey - KeyCode::KEYCODE_NUMPAD0;
+    if (aDigit >= 0)
+    {
+        int aSlot = aDigit == 0 ? 9 : aDigit - 1;
+        SeedBank* aBank = theBoard->mSeedBank.get();
+        if (aBank == nullptr || aSlot >= aBank->mNumPackets)
+            return true;
+        bool aHeldThis = theBoard->IsPlantInCursor() && aCursor->mSeedBankIndex == aSlot;
+        if (aCursor->mCursorType != CursorType::CURSOR_TYPE_NORMAL)
+        {
+            theBoard->RefreshSeedPacketFromCursor();   // put back what was held
+            theBoard->ClearCursor();
+        }
+        if (gSandbox.mActive && gSandbox.mHeldZombie >= 0 && IsTileObject(gSandbox.mHeldZombie))
+            gSandbox.mHeldZombie = -1;
+        if (aHeldThis)
+        {
+            aApp->PlayFoley(FoleyType::FOLEY_DROP);
+            return true;   // the same key again puts it down
+        }
+        // the same as clicking the packet (so Sandbox items and conveyor packets work too)
+        SeedPacket& aPacket = aBank->mSeedPackets[aSlot];
+        int x = aBank->mX + aPacket.mX + aPacket.mOffsetX + aPacket.mWidth / 2;
+        int y = aBank->mY + aPacket.mY + aPacket.mHeight / 2;
+        theBoard->MouseDown(x, y, 1);
+        return true;
+    }
+    if (theKey == static_cast<KeyCode>('S'))
+    {
+        if (aCursor->mCursorType == CursorType::CURSOR_TYPE_SHOVEL)
+        {
+            theBoard->ClearCursor();
+            aApp->PlayFoley(FoleyType::FOLEY_DROP);
+            return true;
+        }
+        if (!theBoard->mShowShovel || !theBoard->CanInteractWithBoardButtons())
+            return false;
+        if (aCursor->mCursorType != CursorType::CURSOR_TYPE_NORMAL)
+        {
+            theBoard->RefreshSeedPacketFromCursor();
+            theBoard->ClearCursor();
+        }
+        theBoard->PickUpTool(GameObjectType::OBJECT_TYPE_SHOVEL);
+        return true;
+    }
+    if (theKey == static_cast<KeyCode>('F'))
+        return PlantFood_HotKey(theBoard);
+    return false;
 }

@@ -67,6 +67,7 @@ void                    Family_ResetBoard(Board* theBoard);
 void                    Family_ExtendBoost(Board* theBoard, PlantFamily theFamily, int theTicks);
 void                    Family_OnPlantAdded(Board* theBoard, Plant* thePlant);
 void                    MoonBean_Pulse(Plant* thePlant, int theDamage);   // PvZ 1.5: hits the 3x3 around a Moon Bean
+void                    GhostPepper_Blast(Plant* thePlant, int theDamage);   // PvZ 1.5 (v2.28): the 3x3 blast, then it's gone
 void                    Family_UpdatePlant(Plant* thePlant);              // every tick, awake or not
 bool                    Family_IsBoosted(Plant* thePlant);
 void                    Family_OnFire(Plant* thePlant, Projectile* theProjectile);

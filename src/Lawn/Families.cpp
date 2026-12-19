@@ -24,6 +24,7 @@ PlantFamily Family_Of(SeedType theSeedType)
     switch (theSeedType)
     {
     case SeedType::SEED_PEASHOOTER:
+    case SeedType::SEED_APPLEJACK_SHOOTER:   // PvZ 1.5 (v2.64)
     case SeedType::SEED_REPEATER:
     case SeedType::SEED_THREEPEATER:
     case SeedType::SEED_SPLITPEA:
@@ -87,9 +88,11 @@ PlantFamily Family_Of(SeedType theSeedType)
     case SeedType::SEED_CATTAIL:
         return FAMILY_SPEAR;
     case SeedType::SEED_JALAPENO:
+    case SeedType::SEED_GHOST_PEPPER:   // PvZ 1.5 (v2.28)
         return FAMILY_PEPPER;
     case SeedType::SEED_CABBAGEPULT:
     case SeedType::SEED_KERNELPULT:
+    case SeedType::SEED_CORNUCOPIA_PULT:   // PvZ 1.5 (v2.32)
     case SeedType::SEED_MELONPULT:
     case SeedType::SEED_COBCANNON:
         return FAMILY_ARMA;
@@ -143,7 +146,7 @@ Color Family_Color(PlantFamily theFamily)
 
 bool Family_IsNewPlant(SeedType theSeedType)
 {
-    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_MEGA_CHOMPER;
+    return theSeedType >= SeedType::SEED_ICEBERG_LETTUCE && theSeedType <= SeedType::SEED_APPLEJACK_SHOOTER;
 }
 
 const char* Family_NewPlantName(SeedType theSeedType)
@@ -178,6 +181,12 @@ const char* Family_NewPlantName(SeedType theSeedType)
         return "Perfume-shroom";
     if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
         return "Mega Chomper";
+    if (theSeedType == SeedType::SEED_GHOST_PEPPER)
+        return "Ghost Pepper";
+    if (theSeedType == SeedType::SEED_CORNUCOPIA_PULT)
+        return "Cornucopia-pult";
+    if (theSeedType == SeedType::SEED_APPLEJACK_SHOOTER)
+        return "Applejack Shooter";
     if (Family_IsMint(theSeedType))
         return Family_Name(Family_OfMint(theSeedType));
     return nullptr;
@@ -267,7 +276,7 @@ std::string Family_StoreDaveText(StoreItem theItem)
         "Grave Buster, Lily Pad, Blover and Magnet-shroom",
         "Hypno-shroom and Imitater",
         "Spikeweed, Spikerock, Cactus and Cattail",
-        "Jalapeno",
+        "Jalapeno and Ghost Pepper",
         "Cabbage-pult, Kernel-pult, Melon-pult and Cob Cannon",
     };
     PlantFamily aFamily = Family_OfMint(aSeed);
@@ -306,6 +315,28 @@ std::string Family_AlmanacDescription(SeedType theSeedType)
                "{KEYWORD}Special:{STAT} hypnotized dinosaurs stampede down the lane, trampling zombies\n"
                "{KEYWORD}Won:{STAT} beat Jurassic Marsh 4\n{SHORTLINE}\n"
                "{FLAVOR}\"It's called Eau de Swamp,\" says Perfume-shroom. \"The dinosaurs LOVE it.\"";
+    if (theSeedType == SeedType::SEED_GHOST_PEPPER)
+        return "Ghost Peppers haunt zombies near them, then blow up.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} about 40 a second, then 300 in the blast\n"
+               "{KEYWORD}Range:{STAT} 5 tiles of its lane, then a 3x3 blast\n"
+               "{KEYWORD}Usage:{STAT} blows up 10 seconds after it's planted\n"
+               "{KEYWORD}Special:{STAT} floats, so zombies can't eat it, and it goes on water or the roof without a Lily Pad or Flower Pot\n"
+               "{KEYWORD}Won:{STAT} beat Plant-o-ween\n{SHORTLINE}\n"
+               "{FLAVOR}Ghost Pepper used to be a Jalapeno. She doesn't like to talk about it. BOO!";
+    if (theSeedType == SeedType::SEED_APPLEJACK_SHOOTER)
+        return "Applejack Shooters shoot cereal at zombies.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} normal, just like a pea\n"
+               "{KEYWORD}Cost:{STAT} 999 sun\n"
+               "{KEYWORD}Special:{STAT} none. He's just a Peashooter\n"
+               "{KEYWORD}Won:{STAT} beat April Fools\n{SHORTLINE}\n"
+               "{FLAVOR}Applejack Shooter says his cereal is part of a balanced breakfast. Nobody has ever seen the rest of the breakfast.";
+    if (theSeedType == SeedType::SEED_CORNUCOPIA_PULT)
+        return "Cornucopia-pults lob a whole feast at zombies.\n{SHORTLINE}\n"
+               "{KEYWORD}Damage:{STAT} depends on the food\n"
+               "{KEYWORD}Range:{STAT} lobbed\n"
+               "{KEYWORD}Special:{STAT} lobs 2 foods at a time, sometimes 3: kernels, cabbages, butter, iceberg lettuce, melons and winter melons (commonest first)\n"
+               "{KEYWORD}Won:{STAT} beat Food Fight\n{SHORTLINE}\n"
+               "{FLAVOR}Cornucopia-pult always brings enough for everyone. The zombies never say thank you.";
     if (theSeedType == SeedType::SEED_MEGA_CHOMPER)
         return "Mega Chompers chew four times as fast.\n{SHORTLINE}\n"
                "{KEYWORD}Damage:{STAT} massive\n"
@@ -497,7 +528,7 @@ static const std::vector<SeedType>& ChooserOrder(bool theCompact)
             aOrder.push_back(static_cast<SeedType>(i));
         if (!theCompact)
         {
-            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_MEGA_CHOMPER; i++)
+            for (int i = SeedType::SEED_ICEBERG_LETTUCE; i <= SeedType::SEED_APPLEJACK_SHOOTER; i++)
                 aOrder.push_back(static_cast<SeedType>(i));
         }
     }
@@ -685,11 +716,68 @@ void MoonBean_Pulse(Plant* thePlant, int theDamage)
     }
 }
 
+// ---- PvZ 1.5 (v2.28) Ghost Pepper ----------------------------------------------------------
+static const int GHOST_PEPPER_HAUNT_DAMAGE = 20;    // every half second: about 40 a second, like the wiki says
+static const int GHOST_PEPPER_HAUNT_REACH = 200;    // 2 tiles and a half either side: the 1x5 around it in its lane
+static const int GHOST_PEPPER_BLAST_DAMAGE = 300;
+
+// Zombies on the Ghost Pepper's side are left alone (a hypnotized one in Sandbox haunts the other side)
+static bool GhostPepper_Targets(Plant* thePlant, Zombie* theZombie)
+{
+    return !theZombie->mDead && !theZombie->IsDeadOrDying() && theZombie->EffectedByDamage(1U) &&
+        theZombie->mMindControlled == thePlant->mSandboxHypno;
+}
+
+static void GhostPepper_Haunt(Plant* thePlant, int theDamage)
+{
+    int aCenterX = thePlant->mX + 40;
+    for (Zombie* aZombie : thePlant->mBoard->mZombies)
+    {
+        if (!GhostPepper_Targets(thePlant, aZombie) || aZombie->mRow != thePlant->mRow)
+            continue;
+        Rect aZombieRect = aZombie->GetZombieRect();
+        if (std::abs(aZombieRect.mX + aZombieRect.mWidth / 2 - aCenterX) <= GHOST_PEPPER_HAUNT_REACH)
+            aZombie->TakeDamage(theDamage, 0U);
+    }
+}
+
+void GhostPepper_Blast(Plant* thePlant, int theDamage)
+{
+    Board* aBoard = thePlant->mBoard;
+    if (aBoard == nullptr || thePlant->mDead)
+        return;
+    int aCenterX = thePlant->mX + 40;
+    for (Zombie* aZombie : aBoard->mZombies)
+    {
+        if (!GhostPepper_Targets(thePlant, aZombie) || std::abs(aZombie->mRow - thePlant->mRow) > 1)
+            continue;
+        Rect aZombieRect = aZombie->GetZombieRect();
+        if (std::abs(aZombieRect.mX + aZombieRect.mWidth / 2 - aCenterX) <= 120)
+            aZombie->TakeDamage(theDamage, 0U);
+    }
+    thePlant->mApp->PlayFoley(FoleyType::FOLEY_CHERRYBOMB);
+    thePlant->mApp->PlayFoley(FoleyType::FOLEY_JUICY);
+    thePlant->mApp->AddPvzpParticle(thePlant->mX + 40, thePlant->mY + 40, static_cast<int>(RenderLayer::RENDER_LAYER_TOP), ParticleEffect::PARTICLE_POWIE);
+    aBoard->ShakeBoard(3, -4);
+    thePlant->Die();
+}
+
 void Family_UpdatePlant(Plant* thePlant)
 {
     Board* aBoard = thePlant->mBoard;
     if (aBoard == nullptr || !thePlant->IsInPlay() || thePlant->mApp->mGameScene != GameScenes::SCENE_PLAYING)
         return;
+
+    if (thePlant->mSeedType == SeedType::SEED_GHOST_PEPPER)
+    {
+        // PvZ 1.5 (v2.28) Ghost Pepper: haunts the 5 tiles around it in its lane, then blows up the 3x3 after 10 seconds
+        thePlant->mLaunchCounter--;
+        if (thePlant->mLaunchCounter > 0 && thePlant->mLaunchCounter % GHOST_PEPPER_HAUNT_TICKS == 0)
+            GhostPepper_Haunt(thePlant, Family_IsBoosted(thePlant) ? GHOST_PEPPER_HAUNT_DAMAGE * 2 : GHOST_PEPPER_HAUNT_DAMAGE);
+        if (thePlant->mLaunchCounter <= 0)
+            GhostPepper_Blast(thePlant, GHOST_PEPPER_BLAST_DAMAGE);
+        return;
+    }
 
     if (thePlant->mSeedType == SeedType::SEED_MOON_BEAN)
     {

@@ -27,7 +27,7 @@ class PottedPlant;
 namespace Sexy { class Graphics; class Color; }
 
 #define PLANTFOOD_MOD_NAME              "PvZ 1.5: Second Helping"
-#define PLANTFOOD_MOD_VERSION           "2.16"
+#define PLANTFOOD_MOD_VERSION           "2.70"
 #define PLANTFOOD_MOD_AUTHOR            "Bubba"
 
 #define PLANTFOOD_BASE_SLOTS            3
@@ -86,6 +86,7 @@ void                    PlantFood_DrawCursor(Sexy::Graphics* g, CursorType theCu
 void                    PlantFood_DrawPacketBoost(Board* theBoard, Sexy::Graphics* g, float theOffsetX, SeedType theSeedType);
 bool                    PlantFood_MouseDown(Board* theBoard, int x, int y, int theClickCount);
 bool                    PlantFood_IsMouseOverClickable(Board* theBoard, int x, int y);
+bool                    PlantFood_HotKey(Board* theBoard);   // F: pick up Plant Food
 
 // ---- Zombies -------------------------------------------------------------------------
 void                    PlantFood_OnWaveSpawned(Board* theBoard);

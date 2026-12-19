@@ -53,6 +53,7 @@ bool            MegaThreepeater_Is(Plant* thePlant);
 void            MegaThreepeater_Setup(Plant* thePlant);
 ProjectileType  MegaThreepeater_ProjectileType(Plant* thePlant, ProjectileType theType, int theRow);
 void            MegaThreepeater_OnFire(Plant* thePlant, Projectile* theProjectile, int theRow);
+bool            MegaGatling_DrawPlantPicture(Plant* thePlant, Sexy::Graphics* g, float theX, float theY, const char* theArt);   // v2.26: a plant drawn as a still picture
 bool            MegaThreepeater_DrawArt(Plant* thePlant, Sexy::Graphics* g, float theX, float theY);
 bool            MegaThreepeater_DrawPicture(Sexy::Graphics* g, float theX, float theY);   // seed packet
 

@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "CustomMaps.h"   // PvZ 1.5 (v2.69): custom map game modes
 #include <format>
 #include <iterator>
 #include "Board.h"
@@ -545,7 +546,7 @@ void DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedTyp
 	default:
 		break;
 	}
-	if (((LawnApp*)gSexyAppBase)->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME)
+	if (((LawnApp*)gSexyAppBase)->mGameMode == GameMode::GAMEMODE_CHALLENGE_BIG_TIME || CustomMaps_Rule(GameMode::GAMEMODE_CHALLENGE_BIG_TIME))
 	{
 		if (aSeedType == SeedType::SEED_WALLNUT || aSeedType == SeedType::SEED_SUNFLOWER || aSeedType == SeedType::SEED_MARIGOLD)
 		{

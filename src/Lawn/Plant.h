@@ -170,6 +170,8 @@ class Reanimation;
 class PvzpParticleSystem;
 
 const int MOON_BEAN_PULSE_TICKS = 150;   // PvZ 1.5: Moon Bean pulses every 1.5 seconds
+const int GHOST_PEPPER_FUSE_TICKS = 1000;   // PvZ 1.5 (v2.28): the Ghost Pepper blows up 10 seconds after it's planted
+const int GHOST_PEPPER_HAUNT_TICKS = 50;    // and haunts its lane every half second until then
 
 class Plant : public GameObject
 {
@@ -196,6 +198,7 @@ public:
     bool                    mPlantFoodPowered;              // Plant Food mod: next special is powered up
     bool                    mPlantFoodPending;              // Plant Food mod: Imitater passes Plant Food on when it morphs
     bool                    mSandboxBackward;               // Cheats sandbox: plant faces left
+    float                   mStreetScale = 1.0f;            // PvZ 1.5 (v2.50): drawn this size on Crazy Dave's Street (1 everywhere else)
     bool                    mSkyPot;                        // PvZ 1.5: a Flower Pot with wings (Sky Pot), goes anywhere
     bool                    mMegaGatling;                   // PvZ 1.5: this Gatling Pea is a Mega Gatling Pea (black helmet)
     SeedType                mMegaFusion;                    // PvZ 1.5: the peashooter fused into the Mega Gatling (SEED_NONE: none)

@@ -59,6 +59,7 @@ public:
 	bool                        mLimboPageUnlocked;
 	int                         mClickCount;
 	uint32_t                    mLastClickUpdateCnt;
+	int                         mSurvivalPage = 0;   // PvZ 1.5 (v2.70): 0 the normal survivals, 1 page 2 (Blizzard)
 
 public:
 	ChallengeScreen(LawnApp* theApp, ChallengePage thePage);
@@ -68,6 +69,8 @@ public:
 	void                        UpdateButtons();
 	int                         AccomplishmentsNeeded(int theChallengeIndex);
 	void                        DrawButton(Graphics* g, int theChallengeIndex);
+	void                        DrawSurvivalPage2(Graphics* g);   // PvZ 1.5 (v2.70)
+	bool                        BlizzardOpen(int i);
 	void                        Draw(Graphics* g) override;
 	void                        Update() override;
 	void                        AddedToManager(WidgetManager* theWidgetManager) override;

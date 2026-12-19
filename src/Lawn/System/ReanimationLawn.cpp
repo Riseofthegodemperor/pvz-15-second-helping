@@ -33,6 +33,7 @@
 #include "../MegaGatling.h"
 #include "../MegaDoom.h"
 #include "../Primal.h"
+#include "../ModArt.h"   // PvZ 1.5 (v2.32)
 
 void ReanimatorCache::UpdateReanimationForVariation(Reanimation* theReanim, DrawVariation theDrawVariation)
 {
@@ -215,6 +216,7 @@ std::unique_ptr<MemoryImage> ReanimatorCache::MakeCachedMowerFrame(LawnMowerType
 void Skyshooter_DrawScarf(Graphics* g, float theX, float theY, int theCounter);   // PvZ 1.5, Plant.cpp
 extern const float MACADAMIA_SCALE;   // PvZ 1.5, Plant.cpp
 bool MoonBean_DrawArt(Graphics* g, float theX, float theY, int theGlow);   // PvZ 1.5, Plant.cpp
+bool GhostPepper_DrawArt(Plant* thePlant, Graphics* g, float theX, float theY);   // PvZ 1.5 (v2.28), Plant.cpp
 void SkyPot_DrawWings(Graphics* g, float theX, float theY, int theCounter);   // PvZ 1.5, Plant.cpp
 void Spinapple_DrawStem(Graphics* g, float theX, float theY);                    // PvZ 1.5, Plant.cpp
 bool Hurrikale_DrawArt(Graphics* g, float theX, float theY, int theCounter, bool theBlowing);   // PvZ 1.5, Plant.cpp
@@ -222,6 +224,20 @@ bool Spinapple_DrawArt(Graphics* g, float theX, float theY, int theCounter, bool
 
 std::unique_ptr<MemoryImage> ReanimatorCache::MakeCachedPlantFrame(SeedType theSeedType, DrawVariation theDrawVariation)
 {
+	const char* aPictureArt = theSeedType == SeedType::SEED_CORNUCOPIA_PULT ? "cornucopia_pult" :
+		theSeedType == SeedType::SEED_APPLEJACK_SHOOTER ? "applejack_shooter" : nullptr;   // PvZ 1.5 (v2.65): the Applejack Shooter too
+	if (aPictureArt != nullptr && ModArt_Get(aPictureArt) != nullptr)
+	{
+		// PvZ 1.5 (v2.32): Bubba's Cornucopia-pult on the seed packet, where the Cabbage-pult sits
+		int aOffsetX, aOffsetY, aWidth, aHeight;
+		GetPlantImageSize(Primal_BaseSeed(theSeedType), aOffsetX, aOffsetY, aWidth, aHeight);
+		auto aCornImage = MakeBlankMemoryImage(aWidth, aHeight);
+		Graphics aCornG(aCornImage.get());
+		aCornG.SetLinearBlend(true);
+		Image* aArt = ModArt_Get(aPictureArt);
+		aCornG.DrawImageF(aArt, -aOffsetX + 44.0f - aArt->GetWidth() / 2.0f, -aOffsetY + 84.0f - aArt->GetHeight());
+		return aCornImage;
+	}
 	if (Primal_BaseSeed(theSeedType) != SeedType::SEED_NONE)
 		theSeedType = Primal_BaseSeed(theSeedType);   // PvZ 1.5: drawn as its plain plant (tinted by Family_GetPlantTint)
 	int aOffsetX, aOffsetY, aWidth, aHeight;
@@ -260,6 +276,11 @@ std::unique_ptr<MemoryImage> ReanimatorCache::MakeCachedPlantFrame(SeedType theS
 		Hurrikale_DrawArt(&aMemoryGraphics, static_cast<float>(-aOffsetX), static_cast<float>(-aOffsetY), 0, false))
 	{
 		// PvZ 1.5: Bubba's Hurrikale art on the seed packet
+	}
+	else if (theSeedType == SeedType::SEED_GHOST_PEPPER &&
+		GhostPepper_DrawArt(nullptr, &aMemoryGraphics, static_cast<float>(-aOffsetX), static_cast<float>(-aOffsetY)))
+	{
+		// PvZ 1.5 (v2.28): Bubba's Ghost Pepper on the seed packet
 	}
 	else if (theSeedType == SeedType::SEED_MOON_BEAN &&
 		MoonBean_DrawArt(&aMemoryGraphics, static_cast<float>(-aOffsetX), static_cast<float>(-aOffsetY), 0))

@@ -58,6 +58,8 @@ struct CustomMap
     bool                            mSkySun = true;     // sun falls from the sky (day lawns)
     bool                            mMowers = true;
     int                             mSlots = 0;         // seed slots, 0 = the player's own
+    int                             mWeather = 0;       // v2.19: WEATHER_* (Cheats.h)
+    int                             mMode = 0;          // v2.69: MAP_MODE_* game mode (kMapModes in CustomMaps.cpp)
     std::vector<int>                mBelt;              // conveyor belt plants
     std::vector<std::vector<int>>   mTiles;             // per tile (col * 6 + row): the TILES tools to apply
     std::vector<CustomMapPlant>     mPlants;
@@ -69,6 +71,9 @@ struct CustomMap
 // ---- State ----------------------------------------------------------------------------
 bool                CustomMaps_EditorActive();          // the Sandbox is the Map Editor right now
 bool                CustomMaps_IsPlaying();             // a custom map is being played
+bool                CustomMaps_Rule(int theGameMode);   // v2.69: the map being played uses this mini-game's rules
+int                 CustomMaps_PlayGameMode();          // v2.69: the GameMode a map is played in (I, Zombie needs its own)
+int                 CustomMaps_IZombieLine();           // v2.69: the I, Zombie red line column on a map, 0 if not one
 int                 CustomMaps_PlayingLawn();           // its Sandbox map number
 CustomMap&          CustomMaps_EditMap();
 CustomMap&          CustomMaps_PlayMap();
@@ -88,7 +93,11 @@ void                CustomMaps_ApplyZombies(Board* theBoard, const CustomMap& th
 void                CustomMaps_OnInitLevel(Board* theBoard);                            // a custom map level was just set up
 void                CustomMaps_UpdatePlaying(Board* theBoard);                          // its zombies arrive when play starts
 void                CustomMaps_OverrideWaves(Board* theBoard);
-bool                CustomMaps_EditorFrozen(void* theObject);                           // skip this plant/zombie/shot's update
+bool                CustomMaps_EditorFrozen(void* theObject);                           // skip this plant/zombie/shot's update (editor or Shift+F6)
+bool                CustomMaps_LawnStill();                                             // the editor, or the Sandbox frozen with Shift+F6
+void                CustomMaps_PruneFrozen(Board* theBoard);                            // forget plants/zombies/shots that are gone
+void                CustomMaps_ClearFrozen();
+int                 CustomMaps_PlayingWeather();
 bool                CustomMaps_HasConveyor();
 int                 CustomMaps_ConveyorSeeds(PvzpWeightedArray* theArray, int theMax);
 bool                CustomMaps_NoSkySun();

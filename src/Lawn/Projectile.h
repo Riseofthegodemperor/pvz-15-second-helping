@@ -76,6 +76,7 @@ public:
 	int32_t                 mDamageMult;
 	bool                    mLettuce;           // PvZ 1.5: Iceberg Lettuce (chills, +20 damage, blue)
 	bool                    mKnockback;         // PvZ 1.5: Skyshooter pea that pushes the zombie back
+	int                     mCereal;            // PvZ 1.5 (v2.64): Applejack Shooter ring, 1 orange / 2 green (looks only)
 	bool                    mShortKnockback;    // PvZ 1.5: only a small push (Primal Peashooter, Mega Threepeater)
 	bool                    mImpShot;           // PvZ 1.5: an Imp Attacker's blaster shot (keeps its look when bounced back)
 	int                     GetDamage();

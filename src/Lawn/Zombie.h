@@ -191,6 +191,10 @@ public:
     int32_t                         mSkyFall;                                   // falling out of the sky: counts up
     float                           mSkyFallScale;
     bool                            mSkyParachute;                              // a carrier imp floating down out of the sky
+    int                             mAprilStack;
+    int                             mAprilPull, mAprilFly, mAprilFlyPieces, mAprilCrushCol, mAprilCrushRow;   // PvZ 1.5 (v2.68): a Magnet-shroom tugging the 20-bucket pile, then the pile flying at it
+    float                           mAprilFlyDX, mAprilFlyDY;
+    PlantID                         mAprilPullPlant;                                // PvZ 1.5 (v2.63) April Fools: how many cones / buckets are piled on his head (0 = normal)
     bool                            mJurassicBully;                             // PvZ 1.5 Bully Zombie (Dino Marsh): 1100 health, can't be knocked back
 
 public:

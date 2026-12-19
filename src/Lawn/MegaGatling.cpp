@@ -1,3 +1,4 @@
+#include "Badges.h"   // PvZ 1.5 (v2.24)
 #include "MegaGatling.h"
 #include "Board.h"
 #include "Plant.h"
@@ -104,6 +105,8 @@ void MegaGatling_Setup(Plant* thePlant)
 void MegaGatling_Fuse(Plant* thePlant, SeedType theSeedType)
 {
     thePlant->mMegaFusion = theSeedType;   // one at a time: replaces any earlier fusion
+    if (!Cheats_IsSandbox())
+        Badges_Give(thePlant->mApp, BADGE_FUSION);   // PvZ 1.5 (v2.24)
     thePlant->mEatenFlashCountdown = std::max(thePlant->mEatenFlashCountdown, 40);
     thePlant->mApp->PlaySample(SOUND_PLANTGROW);
     thePlant->mApp->AddPvzpParticle(thePlant->mX + 40, thePlant->mY + 40, static_cast<int>(RenderLayer::RENDER_LAYER_TOP),
@@ -393,7 +396,24 @@ bool MegaThreepeater_DrawPicture(Graphics* g, float theX, float theY)
 
 bool MegaThreepeater_DrawArt(Plant* thePlant, Graphics* g, float theX, float theY)
 {
-    Image* aImage = ModArt_Get(MEGA_THREEPEATER_ART);
+    return MegaGatling_DrawPlantPicture(thePlant, g, theX, theY, MEGA_THREEPEATER_ART);
+}
+
+// A plant drawn as one still picture (Mega Threepeater, the ice Snow Pea skin): a sway, a kick when it shoots, the usual flashes
+// PvZ 1.5 (v2.61): a plant picture drawn at the plant's own size: on Crazy Dave's Street a plant is shrunk
+// to its tile (Plant::mStreetScale), so the picture has to shrink with it
+static void PictureDraw(Graphics& g, Image* theImage, float theLeft, float theTop, float theScale)
+{
+    if (theScale == 1.0f)
+        g.DrawImageF(theImage, theLeft, theTop);
+    else
+        g.DrawImage(theImage, static_cast<int>(theLeft * theScale), static_cast<int>(theTop * theScale),
+            std::max(1, static_cast<int>(theImage->GetWidth() * theScale)), std::max(1, static_cast<int>(theImage->GetHeight() * theScale)));
+}
+
+bool MegaGatling_DrawPlantPicture(Plant* thePlant, Graphics* g, float theX, float theY, const char* theArt)
+{
+    Image* aImage = ModArt_Get(theArt);
     if (aImage == nullptr)
         return false;
 
@@ -410,7 +430,12 @@ bool MegaThreepeater_DrawArt(Plant* thePlant, Graphics* g, float theX, float the
         aG.SetColorizeImages(true);
         aG.SetColor(Color(150, 150, 170));
     }
-    aG.DrawImageF(aImage, aLeft, aTop);
+    else if (thePlant->mSandboxHypno)
+    {
+        aG.SetColorizeImages(true);
+        aG.SetColor(Color(235, 120, 255));   // hypnotized, like the reanim tint
+    }
+    PictureDraw(aG, aImage, aLeft, aTop, thePlant->mStreetScale);
 
     int aFlash = 0;
     if (thePlant->mHighlighted)
@@ -423,7 +448,7 @@ bool MegaThreepeater_DrawArt(Plant* thePlant, Graphics* g, float theX, float the
         aFlashG.SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
         aFlashG.SetColorizeImages(true);
         aFlashG.SetColor(Color(255, 255, 255, aFlash));
-        aFlashG.DrawImageF(aImage, aLeft, aTop);
+        PictureDraw(aFlashG, aImage, aLeft, aTop, thePlant->mStreetScale);
     }
     return true;
 }
